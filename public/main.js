@@ -355,6 +355,11 @@ function updateRiskUI(data) {
   if (data.warning_audio_base64) {
     state.lastWarningAudioBase64 = data.warning_audio_base64;
     if (els.replayWarningBtn) els.replayWarningBtn.disabled = false;
+    if (!isCooldownActive()) {
+      state.lastAlertAt = Date.now();
+      updateCooldownChip();
+      playWarningAudio(data.warning_audio_base64);
+    }
   }
 
   if (data.family_alert_sent && els.familySentTag && els.familyCardBody) {
@@ -363,12 +368,21 @@ function updateRiskUI(data) {
     els.familyCardBody.textContent = `Telegram alert dispatched to ${contact} (${state.familyConfig.language}).`;
   }
 
-  if (data.incident_report_1930 && els.report1930Text) {
-    state.lastReport1930 = data.incident_report_1930;
-    els.report1930Text.textContent = data.incident_report_1930;
+  const reportText = data.incident_report_1930 || data.report_1930;
+  if (reportText && els.report1930Text) {
+    state.lastReport1930 = reportText;
+    els.report1930Text.textContent = reportText;
     if (els.copyReportBtn) els.copyReportBtn.disabled = false;
     if (els.copyHelpReportBtn) els.copyHelpReportBtn.disabled = false;
   }
+}
+
+function playWarningAudio(base64Audio) {
+  if (!base64Audio) return;
+  const audio = new Audio(`data:audio/wav;base64,${base64Audio}`);
+  audio.play().catch((err) => {
+    console.warn("Audio playback blocked:", err.message);
+  });
 }
 
 async function sendChunkToApi(payload) {
@@ -379,11 +393,14 @@ async function sendChunkToApi(payload) {
       body: JSON.stringify(payload)
     });
     if (!response.ok) {
-      throw new Error(`API returned ${response.status}`);
+      const errData = await response.json().catch(() => ({}));
+      const msg = errData?.error?.message || errData?.error || `API returned ${response.status}`;
+      showToast(`Shield API error (${response.status}): ${msg}`);
+      return null;
     }
     return await response.json();
   } catch (err) {
-    console.warn("Analyze-chunk unavailable:", err.message);
+    showToast("Unable to reach /api/analyze-chunk.");
     return null;
   }
 }
@@ -426,13 +443,15 @@ function recordNextAudioWindow() {
         const audioBase64 = await blobToBase64(blob);
         const result = await sendChunkToApi({
           audio_base64: audioBase64,
+          mime_type: blob.type || mimeType || "audio/webm",
           language_code: state.language,
           family_language_code: state.familyConfig.language || "en-IN",
           cooldown_active: isCooldownActive()
         });
         if (result && state.sessionActive) {
+          const translated = result.english_translation || result.english_transcript;
           if (result.transcript) {
-            appendTranscriptItem(result.transcript, result.english_translation, `Window #${currentChunk}`);
+            appendTranscriptItem(result.transcript, translated, `Window #${currentChunk}`);
           }
           updateRiskUI(result);
         }
@@ -655,6 +674,9 @@ function bindEvents() {
   }
   if (els.backHomeBtn) {
     els.backHomeBtn.addEventListener("click", () => stopShieldSession());
+  }
+  if (els.replayWarningBtn) {
+    els.replayWarningBtn.addEventListener("click", () => playWarningAudio(state.lastWarningAudioBase64));
   }
   if (els.simulateLineBtn) {
     els.simulateLineBtn.addEventListener("click", () => runSimulatedLine("kyc"));

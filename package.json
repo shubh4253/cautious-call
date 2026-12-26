@@ -5,6 +5,6 @@
   "type": "module",
   "description": "Active, vernacular voice-protection web app powered by Sarvam AI.",
   "engines": {
-    "node": ">=18.0.0"
+    "node": "22.x"
   }
 }

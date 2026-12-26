@@ -185,3 +185,333 @@ function initBackgroundVideo() {
     els.bgVideo.classList.add("is-hidden");
   }
 }
+
+function pauseBackgroundVideo() {
+  if (els.bgVideo && !els.bgVideo.paused) {
+    els.bgVideo.pause();
+  }
+}
+
+function resumeBackgroundVideo() {
+  if (!els.bgVideo) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  els.bgVideo.play().catch(() => {});
+}
+
+function formatDuration(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+  const secs = String(totalSec % 60).padStart(2, "0");
+  return `${mins}:${secs}`;
+}
+
+function getSupportedAudioMimeType() {
+  if (typeof MediaRecorder === "undefined") return "";
+  const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+  return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || "";
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const commaIdx = result.indexOf(",");
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("Failed to read audio chunk."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function isCooldownActive() {
+  return state.lastAlertAt > 0 && Date.now() - state.lastAlertAt < COOLDOWN_MS;
+}
+
+function updateCooldownChip() {
+  if (!els.cooldownStatus) return;
+  if (!isCooldownActive()) {
+    els.cooldownStatus.textContent = "15s Cooldown: Ready";
+    return;
+  }
+  const remaining = Math.ceil((COOLDOWN_MS - (Date.now() - state.lastAlertAt)) / 1000);
+  els.cooldownStatus.textContent = `15s Cooldown: ${remaining}s`;
+}
+
+function resetSessionUI() {
+  state.chunkCount = 0;
+  state.lastAlertAt = 0;
+  state.lastWarningAudioBase64 = null;
+
+  if (els.chunkCount) els.chunkCount.textContent = "Chunk #0";
+  if (els.sessionTimer) els.sessionTimer.textContent = "00:00";
+  updateCooldownChip();
+
+  if (els.sessionView) {
+    els.sessionView.classList.remove("is-critical", "is-warn");
+    els.sessionView.classList.add("is-safe");
+  }
+  if (els.sessionStatusTitle) {
+    els.sessionStatusTitle.textContent = "Listening on Speakerphone…";
+  }
+  if (els.sessionStatusSub) {
+    els.sessionStatusSub.textContent = "Capturing 5-second audio windows for Saaras live transcription.";
+  }
+
+  if (els.transcriptList) {
+    els.transcriptList.innerHTML = "";
+    if (els.transcriptEmpty) {
+      els.transcriptEmpty.hidden = false;
+      els.transcriptList.appendChild(els.transcriptEmpty);
+    }
+  }
+
+  updateRiskUI({
+    risk_score: 0,
+    risk_level: "SAFE",
+    cues: [],
+    warning_text: null,
+    warning_audio_base64: null,
+    incident_report_1930: null,
+    family_alert_sent: false
+  });
+}
+
+function appendTranscriptItem(transcript, englishTranslation, chunkLabel) {
+  if (!els.transcriptList || !transcript) return;
+  if (els.transcriptEmpty) {
+    els.transcriptEmpty.hidden = true;
+  }
+
+  const item = document.createElement("div");
+  item.className = "transcript-item";
+
+  const meta = document.createElement("div");
+  meta.className = "transcript-meta";
+  const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  meta.innerHTML = `<span>${chunkLabel}</span><span>${timeStr}</span>`;
+
+  const mainText = document.createElement("p");
+  mainText.className = "transcript-text";
+  mainText.textContent = transcript;
+
+  item.appendChild(meta);
+  item.appendChild(mainText);
+
+  if (englishTranslation && englishTranslation.trim() && englishTranslation.trim() !== transcript.trim()) {
+    const transText = document.createElement("p");
+    transText.className = "transcript-translation";
+    transText.textContent = `EN: ${englishTranslation}`;
+    item.appendChild(transText);
+  }
+
+  els.transcriptList.appendChild(item);
+  els.transcriptList.scrollTop = els.transcriptList.scrollHeight;
+}
+
+function updateRiskUI(data) {
+  const score = Math.max(0, Math.min(100, Number(data.risk_score) || 0));
+  const level = data.risk_level || (score >= 75 ? "CRITICAL" : score >= 40 ? "WARNING" : "SAFE");
+  const isCritical = level === "CRITICAL" || score >= 75;
+  const isWarn = !isCritical && (level === "WARNING" || score >= 40);
+
+  if (els.sessionView) {
+    els.sessionView.classList.toggle("is-critical", isCritical);
+    els.sessionView.classList.toggle("is-warn", isWarn);
+    els.sessionView.classList.toggle("is-safe", !isCritical && !isWarn);
+  }
+
+  if (els.riskScoreValue) els.riskScoreValue.textContent = `${score}%`;
+  if (els.riskMeterFill) els.riskMeterFill.style.width = `${score}%`;
+  if (els.riskProgressBar) els.riskProgressBar.setAttribute("aria-valuenow", String(score));
+
+  if (els.riskLevelBadge) {
+    els.riskLevelBadge.textContent = level;
+    els.riskLevelBadge.className = `risk-level-badge ${isCritical ? "is-critical" : isWarn ? "is-warn" : "is-safe"}`;
+  }
+
+  if (els.cueChips) {
+    els.cueChips.innerHTML = "";
+    const cues = Array.isArray(data.cues) ? data.cues : [];
+    if (cues.length === 0) {
+      const chip = document.createElement("span");
+      chip.className = "cue-chip is-muted";
+      chip.textContent = "No manipulation cues detected yet";
+      els.cueChips.appendChild(chip);
+    } else {
+      cues.forEach((cue) => {
+        const chip = document.createElement("span");
+        chip.className = "cue-chip";
+        chip.textContent = cue;
+        els.cueChips.appendChild(chip);
+      });
+    }
+  }
+
+  if (data.warning_text && els.warningText) {
+    els.warningText.textContent = data.warning_text;
+  }
+
+  if (data.warning_audio_base64) {
+    state.lastWarningAudioBase64 = data.warning_audio_base64;
+    if (els.replayWarningBtn) els.replayWarningBtn.disabled = false;
+  }
+
+  if (data.family_alert_sent && els.familySentTag && els.familyCardBody) {
+    els.familySentTag.textContent = "Sent";
+    const contact = state.familyConfig.name || "Trusted contact";
+    els.familyCardBody.textContent = `Telegram alert dispatched to ${contact} (${state.familyConfig.language}).`;
+  }
+
+  if (data.incident_report_1930 && els.report1930Text) {
+    state.lastReport1930 = data.incident_report_1930;
+    els.report1930Text.textContent = data.incident_report_1930;
+    if (els.copyReportBtn) els.copyReportBtn.disabled = false;
+    if (els.copyHelpReportBtn) els.copyHelpReportBtn.disabled = false;
+  }
+}
+
+async function sendChunkToApi(payload) {
+  try {
+    const response = await fetch("/api/analyze-chunk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!response.ok) {
+      throw new Error(`API returned ${response.status}`);
+    }
+    return await response.json();
+  } catch (err) {
+    console.warn("Analyze-chunk unavailable:", err.message);
+    return null;
+  }
+}
+
+function recordNextAudioWindow() {
+  if (!state.sessionActive || !state.mediaStream) return;
+  const mimeType = getSupportedAudioMimeType();
+  const chunks = [];
+  let recorder;
+
+  try {
+    recorder = mimeType
+      ? new MediaRecorder(state.mediaStream, { mimeType })
+      : new MediaRecorder(state.mediaStream);
+  } catch (err) {
+    showToast("Audio recording failed in this browser.");
+    stopShieldSession();
+    return;
+  }
+
+  state.activeRecorder = recorder;
+
+  recorder.ondataavailable = (event) => {
+    if (event.data && event.data.size > 0) {
+      chunks.push(event.data);
+    }
+  };
+
+  recorder.onstop = async () => {
+    if (!state.sessionActive) return;
+    const blob = new Blob(chunks, { type: mimeType || "audio/webm" });
+    state.chunkCount += 1;
+    const currentChunk = state.chunkCount;
+    if (els.chunkCount) {
+      els.chunkCount.textContent = `Chunk #${currentChunk}`;
+    }
+
+    if (blob.size > 0) {
+      try {
+        const audioBase64 = await blobToBase64(blob);
+        const result = await sendChunkToApi({
+          audio_base64: audioBase64,
+          language_code: state.language,
+          family_language_code: state.familyConfig.language || "en-IN",
+          cooldown_active: isCooldownActive()
+        });
+        if (result && state.sessionActive) {
+          if (result.transcript) {
+            appendTranscriptItem(result.transcript, result.english_translation, `Window #${currentChunk}`);
+          }
+          updateRiskUI(result);
+        }
+      } catch (err) {
+        console.warn("Chunk processing error:", err);
+      }
+    }
+
+    if (state.sessionActive) {
+      recordNextAudioWindow();
+    }
+  };
+
+  recorder.start();
+  clearTimeout(state.chunkTimerId);
+  state.chunkTimerId = setTimeout(() => {
+    if (recorder.state === "recording") {
+      recorder.stop();
+    }
+  }, CHUNK_INTERVAL_MS);
+}
+
+async function startShieldSession({ skipMic = false } = {}) {
+  switchView("shield");
+  pauseBackgroundVideo();
+
+  if (!skipMic) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast("Microphone access is not supported in this browser.");
+      resumeBackgroundVideo();
+      return;
+    }
+    try {
+      state.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      showToast("Please allow microphone access so Call Shield can listen on speakerphone.");
+      resumeBackgroundVideo();
+      return;
+    }
+  }
+
+  state.sessionActive = true;
+  state.sessionStartMs = Date.now();
+  resetSessionUI();
+
+  if (els.homeHero) els.homeHero.hidden = true;
+  if (els.sessionView) els.sessionView.hidden = false;
+
+  clearInterval(state.elapsedTimerId);
+  state.elapsedTimerId = setInterval(() => {
+    if (els.sessionTimer) {
+      els.sessionTimer.textContent = formatDuration(Date.now() - state.sessionStartMs);
+    }
+    updateCooldownChip();
+  }, 1000);
+
+  if (!skipMic) {
+    recordNextAudioWindow();
+  }
+}
+
+function stopShieldSession() {
+  state.sessionActive = false;
+  clearTimeout(state.chunkTimerId);
+  clearInterval(state.elapsedTimerId);
+
+  if (state.activeRecorder && state.activeRecorder.state === "recording") {
+    try {
+      state.activeRecorder.stop();
+    } catch (_) {}
+  }
+  state.activeRecorder = null;
+
+  if (state.mediaStream) {
+    state.mediaStream.getTracks().forEach((track) => track.stop());
+    state.mediaStream = null;
+  }
+
+  if (els.sessionView) els.sessionView.hidden = true;
+  if (els.homeHero) els.homeHero.hidden = false;
+  resumeBackgroundVideo();
+}

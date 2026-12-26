@@ -476,9 +476,10 @@ function recordNextAudioWindow() {
     if (blob.size > 0) {
       try {
         const audioBase64 = await blobToBase64(blob);
+        const cleanMimeType = (blob.type || mimeType || "audio/webm").split(";")[0].trim().toLowerCase() || "audio/webm";
         const result = await sendChunkToApi({
           audio_base64: audioBase64,
-          mime_type: blob.type || mimeType || "audio/webm",
+          mime_type: cleanMimeType,
           language_code: state.language,
           family_language_code: state.familyConfig.language || "en-IN",
           cooldown_active: isCooldownActive()

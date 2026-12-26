@@ -104,9 +104,13 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Decoded audio buffer is empty.' });
     }
 
-    const ext = getExtensionFromMime(mime_type);
+    const cleanMimeType = (typeof mime_type === 'string' ? mime_type : 'audio/webm')
+      .split(';')[0]
+      .trim()
+      .toLowerCase() || 'audio/webm';
+    const ext = getExtensionFromMime(cleanMimeType);
     const formData = new FormData();
-    const audioBlob = new Blob([audioBuffer], { type: mime_type });
+    const audioBlob = new Blob([audioBuffer], { type: cleanMimeType });
     formData.append('file', audioBlob, `chunk.${ext}`);
     formData.append('model', 'saaras:v4');
     formData.append('mode', 'translate');

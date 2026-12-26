@@ -1,0 +1,784 @@
+"use strict";
+
+const LANGUAGES = {
+  "hi-IN": "Hindi (hi-IN)",
+  "mr-IN": "Marathi (mr-IN)",
+  "ta-IN": "Tamil (ta-IN)",
+  "te-IN": "Telugu (te-IN)",
+  "kn-IN": "Kannada (kn-IN)",
+  "ml-IN": "Malayalam (ml-IN)",
+  "bn-IN": "Bengali (bn-IN)",
+  "gu-IN": "Gujarati (gu-IN)",
+  "pa-IN": "Punjabi (pa-IN)",
+  "od-IN": "Odia (od-IN)"
+};
+
+const STORAGE_KEYS = {
+  language: "cautiousCall.language",
+  family: "cautiousCall.familyConfig"
+};
+
+const CHUNK_INTERVAL_MS = 5000;
+const COOLDOWN_MS = 15000;
+
+const state = {
+  activeView: "shield",
+  language: "hi-IN",
+  familyConfig: {
+    name: "",
+    language: "en-IN",
+    enabled: true
+  },
+  sessionActive: false,
+  mediaStream: null,
+  activeRecorder: null,
+  chunkTimerId: null,
+  elapsedTimerId: null,
+  sessionStartMs: 0,
+  chunkCount: 0,
+  lastAlertAt: 0,
+  lastReport1930: "",
+  lastWarningAudioBase64: null,
+  selectedNoticeFile: null,
+  toastTimerId: null
+};
+
+const els = {};
+
+function cacheElements() {
+  els.bgVideo = document.getElementById("bgVideo");
+  els.navLinks = document.querySelectorAll("[data-nav]");
+  els.views = {
+    shield: document.getElementById("view-shield"),
+    verify: document.getElementById("view-verify"),
+    how: document.getElementById("view-how"),
+    help: document.getElementById("view-help")
+  };
+  els.langSelects = document.querySelectorAll("[data-lang-sync]");
+  els.burgerBtn = document.getElementById("burgerBtn");
+  els.mobileOverlay = document.getElementById("mobileOverlay");
+
+  els.homeHero = document.getElementById("homeHero");
+  els.sessionView = document.getElementById("sessionView");
+  els.activateShieldBtn = document.getElementById("activateShieldBtn");
+  els.backHomeBtn = document.getElementById("backHomeBtn");
+  els.sessionLangName = document.getElementById("sessionLangName");
+  els.sessionTimer = document.getElementById("sessionTimer");
+  els.chunkCount = document.getElementById("chunkCount");
+  els.cooldownStatus = document.getElementById("cooldownStatus");
+  els.sessionStatusTitle = document.getElementById("sessionStatusTitle");
+  els.sessionStatusSub = document.getElementById("sessionStatusSub");
+  els.transcriptList = document.getElementById("transcriptList");
+  els.transcriptEmpty = document.getElementById("transcriptEmpty");
+  els.simulateLineBtn = document.getElementById("simulateLineBtn");
+
+  els.riskScoreValue = document.getElementById("riskScoreValue");
+  els.riskLevelBadge = document.getElementById("riskLevelBadge");
+  els.riskMeterFill = document.getElementById("riskMeterFill");
+  els.riskProgressBar = document.getElementById("riskProgressBar");
+  els.cueChips = document.getElementById("cueChips");
+  els.warningText = document.getElementById("warningText");
+  els.replayWarningBtn = document.getElementById("replayWarningBtn");
+  els.familySentTag = document.getElementById("familySentTag");
+  els.familyCardBody = document.getElementById("familyCardBody");
+  els.report1930Text = document.getElementById("report1930Text");
+  els.copyReportBtn = document.getElementById("copyReportBtn");
+  els.copyHelpReportBtn = document.getElementById("copyHelpReportBtn");
+
+  els.familyStatusText = document.getElementById("familyStatusText");
+  els.openFamilyModalBtn = document.getElementById("openFamilyModalBtn");
+  els.familyModal = document.getElementById("familyModal");
+  els.familyForm = document.getElementById("familyForm");
+  els.familyNameInput = document.getElementById("familyNameInput");
+  els.familyLangInput = document.getElementById("familyLangInput");
+  els.familyEnabledInput = document.getElementById("familyEnabledInput");
+
+  els.openDemoModalBtn = document.getElementById("openDemoModalBtn");
+  els.demoModal = document.getElementById("demoModal");
+
+  els.dropZone = document.getElementById("dropZone");
+  els.noticeFileInput = document.getElementById("noticeFileInput");
+  els.filePreviewCard = document.getElementById("filePreviewCard");
+  els.selectedFileName = document.getElementById("selectedFileName");
+  els.selectedFileSize = document.getElementById("selectedFileSize");
+  els.clearFileBtn = document.getElementById("clearFileBtn");
+  els.checkNoticeBtn = document.getElementById("checkNoticeBtn");
+  els.verifyDefaultState = document.getElementById("verifyDefaultState");
+  els.verifyScanningState = document.getElementById("verifyScanningState");
+  els.verifyResultState = document.getElementById("verifyResultState");
+  els.verifyVerdictText = document.getElementById("verifyVerdictText");
+  els.verifyExtractedSnippet = document.getElementById("verifyExtractedSnippet");
+
+  els.toast = document.getElementById("toast");
+}
+
+function showToast(message, durationMs = 3400) {
+  if (!els.toast) return;
+  els.toast.textContent = message;
+  els.toast.hidden = false;
+  clearTimeout(state.toastTimerId);
+  state.toastTimerId = setTimeout(() => {
+    els.toast.hidden = true;
+  }, durationMs);
+}
+
+function syncLanguage(code) {
+  const nextCode = LANGUAGES[code] ? code : "hi-IN";
+  state.language = nextCode;
+  localStorage.setItem(STORAGE_KEYS.language, nextCode);
+  els.langSelects.forEach((select) => {
+    select.value = nextCode;
+  });
+  if (els.sessionLangName) {
+    els.sessionLangName.textContent = LANGUAGES[nextCode];
+  }
+}
+
+function switchView(viewName) {
+  if (!els.views[viewName]) return;
+  state.activeView = viewName;
+
+  Object.entries(els.views).forEach(([key, section]) => {
+    const isTarget = key === viewName;
+    section.hidden = !isTarget;
+    section.classList.toggle("is-active", isTarget);
+  });
+
+  els.navLinks.forEach((btn) => {
+    const target = btn.getAttribute("data-nav");
+    const isMatch = target === viewName;
+    if (btn.classList.contains("nav-link") || btn.classList.contains("mobile-nav-link")) {
+      btn.classList.toggle("is-active", isMatch);
+      if (isMatch) {
+        btn.setAttribute("aria-current", "page");
+      } else {
+        btn.removeAttribute("aria-current");
+      }
+    }
+  });
+
+  closeMobileMenu();
+}
+
+function setMobileMenuOpen(isOpen) {
+  if (!els.mobileOverlay || !els.burgerBtn) return;
+  els.mobileOverlay.hidden = !isOpen;
+  els.burgerBtn.classList.toggle("is-open", isOpen);
+  els.burgerBtn.setAttribute("aria-expanded", String(isOpen));
+  const icon = els.burgerBtn.querySelector("i");
+  if (icon) {
+    icon.className = isOpen ? "fa-solid fa-xmark" : "fa-solid fa-bars";
+  }
+}
+
+function closeMobileMenu() {
+  setMobileMenuOpen(false);
+}
+
+function initBackgroundVideo() {
+  if (!els.bgVideo) return;
+  els.bgVideo.addEventListener("error", () => {
+    els.bgVideo.classList.add("is-hidden");
+  });
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    els.bgVideo.pause();
+    els.bgVideo.classList.add("is-hidden");
+  }
+}
+
+function pauseBackgroundVideo() {
+  if (els.bgVideo && !els.bgVideo.paused) {
+    els.bgVideo.pause();
+  }
+}
+
+function resumeBackgroundVideo() {
+  if (!els.bgVideo) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  els.bgVideo.play().catch(() => {});
+}
+
+function formatDuration(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+  const secs = String(totalSec % 60).padStart(2, "0");
+  return `${mins}:${secs}`;
+}
+
+function getSupportedAudioMimeType() {
+  if (typeof MediaRecorder === "undefined") return "";
+  const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+  return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || "";
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const commaIdx = result.indexOf(",");
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("Failed to read audio chunk."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function isCooldownActive() {
+  return state.lastAlertAt > 0 && Date.now() - state.lastAlertAt < COOLDOWN_MS;
+}
+
+function updateCooldownChip() {
+  if (!els.cooldownStatus) return;
+  if (!isCooldownActive()) {
+    els.cooldownStatus.textContent = "15s Cooldown: Ready";
+    return;
+  }
+  const remaining = Math.ceil((COOLDOWN_MS - (Date.now() - state.lastAlertAt)) / 1000);
+  els.cooldownStatus.textContent = `15s Cooldown: ${remaining}s`;
+}
+
+function resetSessionUI() {
+  state.chunkCount = 0;
+  state.lastAlertAt = 0;
+  state.lastWarningAudioBase64 = null;
+
+  if (els.chunkCount) els.chunkCount.textContent = "Chunk #0";
+  if (els.sessionTimer) els.sessionTimer.textContent = "00:00";
+  updateCooldownChip();
+
+  if (els.sessionView) {
+    els.sessionView.classList.remove("is-critical", "is-warn");
+    els.sessionView.classList.add("is-safe");
+  }
+  if (els.sessionStatusTitle) {
+    els.sessionStatusTitle.textContent = "Listening on Speakerphone…";
+  }
+  if (els.sessionStatusSub) {
+    els.sessionStatusSub.textContent = "Capturing 5-second audio windows for Saaras live transcription.";
+  }
+
+  if (els.transcriptList) {
+    els.transcriptList.innerHTML = "";
+    if (els.transcriptEmpty) {
+      els.transcriptEmpty.hidden = false;
+      els.transcriptList.appendChild(els.transcriptEmpty);
+    }
+  }
+
+  updateRiskUI({
+    risk_score: 0,
+    risk_level: "SAFE",
+    cues: [],
+    warning_text: null,
+    warning_audio_base64: null,
+    incident_report_1930: null,
+    family_alert_sent: false
+  });
+}
+
+function appendTranscriptItem(transcript, englishTranslation, chunkLabel) {
+  if (!els.transcriptList || !transcript) return;
+  if (els.transcriptEmpty) {
+    els.transcriptEmpty.hidden = true;
+  }
+
+  const item = document.createElement("div");
+  item.className = "transcript-item";
+
+  const meta = document.createElement("div");
+  meta.className = "transcript-meta";
+  const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  meta.innerHTML = `<span>${chunkLabel}</span><span>${timeStr}</span>`;
+
+  const mainText = document.createElement("p");
+  mainText.className = "transcript-text";
+  mainText.textContent = transcript;
+
+  item.appendChild(meta);
+  item.appendChild(mainText);
+
+  if (englishTranslation && englishTranslation.trim() && englishTranslation.trim() !== transcript.trim()) {
+    const transText = document.createElement("p");
+    transText.className = "transcript-translation";
+    transText.textContent = `EN: ${englishTranslation}`;
+    item.appendChild(transText);
+  }
+
+  els.transcriptList.appendChild(item);
+  els.transcriptList.scrollTop = els.transcriptList.scrollHeight;
+}
+
+function updateRiskUI(data) {
+  const score = Math.max(0, Math.min(100, Number(data.risk_score) || 0));
+  const level = data.risk_level || (score >= 75 ? "CRITICAL" : score >= 40 ? "WARNING" : "SAFE");
+  const isCritical = level === "CRITICAL" || score >= 75;
+  const isWarn = !isCritical && (level === "WARNING" || score >= 40);
+
+  if (els.sessionView) {
+    els.sessionView.classList.toggle("is-critical", isCritical);
+    els.sessionView.classList.toggle("is-warn", isWarn);
+    els.sessionView.classList.toggle("is-safe", !isCritical && !isWarn);
+  }
+
+  if (els.riskScoreValue) els.riskScoreValue.textContent = `${score}%`;
+  if (els.riskMeterFill) els.riskMeterFill.style.width = `${score}%`;
+  if (els.riskProgressBar) els.riskProgressBar.setAttribute("aria-valuenow", String(score));
+
+  if (els.riskLevelBadge) {
+    els.riskLevelBadge.textContent = level;
+    els.riskLevelBadge.className = `risk-level-badge ${isCritical ? "is-critical" : isWarn ? "is-warn" : "is-safe"}`;
+  }
+
+  if (els.cueChips) {
+    els.cueChips.innerHTML = "";
+    const cues = Array.isArray(data.cues) ? data.cues : [];
+    if (cues.length === 0) {
+      const chip = document.createElement("span");
+      chip.className = "cue-chip is-muted";
+      chip.textContent = "No manipulation cues detected yet";
+      els.cueChips.appendChild(chip);
+    } else {
+      cues.forEach((cue) => {
+        const chip = document.createElement("span");
+        chip.className = "cue-chip";
+        chip.textContent = cue;
+        els.cueChips.appendChild(chip);
+      });
+    }
+  }
+
+  if (data.warning_text && els.warningText) {
+    els.warningText.textContent = data.warning_text;
+  }
+
+  if (data.warning_audio_base64) {
+    state.lastWarningAudioBase64 = data.warning_audio_base64;
+    if (els.replayWarningBtn) els.replayWarningBtn.disabled = false;
+  }
+
+  if (data.family_alert_sent && els.familySentTag && els.familyCardBody) {
+    els.familySentTag.textContent = "Sent";
+    const contact = state.familyConfig.name || "Trusted contact";
+    els.familyCardBody.textContent = `Telegram alert dispatched to ${contact} (${state.familyConfig.language}).`;
+  }
+
+  if (data.incident_report_1930 && els.report1930Text) {
+    state.lastReport1930 = data.incident_report_1930;
+    els.report1930Text.textContent = data.incident_report_1930;
+    if (els.copyReportBtn) els.copyReportBtn.disabled = false;
+    if (els.copyHelpReportBtn) els.copyHelpReportBtn.disabled = false;
+  }
+}
+
+async function sendChunkToApi(payload) {
+  try {
+    const response = await fetch("/api/analyze-chunk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!response.ok) {
+      throw new Error(`API returned ${response.status}`);
+    }
+    return await response.json();
+  } catch (err) {
+    console.warn("Analyze-chunk unavailable:", err.message);
+    return null;
+  }
+}
+
+function recordNextAudioWindow() {
+  if (!state.sessionActive || !state.mediaStream) return;
+  const mimeType = getSupportedAudioMimeType();
+  const chunks = [];
+  let recorder;
+
+  try {
+    recorder = mimeType
+      ? new MediaRecorder(state.mediaStream, { mimeType })
+      : new MediaRecorder(state.mediaStream);
+  } catch (err) {
+    showToast("Audio recording failed in this browser.");
+    stopShieldSession();
+    return;
+  }
+
+  state.activeRecorder = recorder;
+
+  recorder.ondataavailable = (event) => {
+    if (event.data && event.data.size > 0) {
+      chunks.push(event.data);
+    }
+  };
+
+  recorder.onstop = async () => {
+    if (!state.sessionActive) return;
+    const blob = new Blob(chunks, { type: mimeType || "audio/webm" });
+    state.chunkCount += 1;
+    const currentChunk = state.chunkCount;
+    if (els.chunkCount) {
+      els.chunkCount.textContent = `Chunk #${currentChunk}`;
+    }
+
+    if (blob.size > 0) {
+      try {
+        const audioBase64 = await blobToBase64(blob);
+        const result = await sendChunkToApi({
+          audio_base64: audioBase64,
+          language_code: state.language,
+          family_language_code: state.familyConfig.language || "en-IN",
+          cooldown_active: isCooldownActive()
+        });
+        if (result && state.sessionActive) {
+          if (result.transcript) {
+            appendTranscriptItem(result.transcript, result.english_translation, `Window #${currentChunk}`);
+          }
+          updateRiskUI(result);
+        }
+      } catch (err) {
+        console.warn("Chunk processing error:", err);
+      }
+    }
+
+    if (state.sessionActive) {
+      recordNextAudioWindow();
+    }
+  };
+
+  recorder.start();
+  clearTimeout(state.chunkTimerId);
+  state.chunkTimerId = setTimeout(() => {
+    if (recorder.state === "recording") {
+      recorder.stop();
+    }
+  }, CHUNK_INTERVAL_MS);
+}
+
+async function startShieldSession({ skipMic = false } = {}) {
+  switchView("shield");
+  pauseBackgroundVideo();
+
+  if (!skipMic) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast("Microphone access is not supported in this browser.");
+      resumeBackgroundVideo();
+      return;
+    }
+    try {
+      state.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      showToast("Please allow microphone access so Call Shield can listen on speakerphone.");
+      resumeBackgroundVideo();
+      return;
+    }
+  }
+
+  state.sessionActive = true;
+  state.sessionStartMs = Date.now();
+  resetSessionUI();
+
+  if (els.homeHero) els.homeHero.hidden = true;
+  if (els.sessionView) els.sessionView.hidden = false;
+
+  clearInterval(state.elapsedTimerId);
+  state.elapsedTimerId = setInterval(() => {
+    if (els.sessionTimer) {
+      els.sessionTimer.textContent = formatDuration(Date.now() - state.sessionStartMs);
+    }
+    updateCooldownChip();
+  }, 1000);
+
+  if (!skipMic) {
+    recordNextAudioWindow();
+  }
+}
+
+function stopShieldSession() {
+  state.sessionActive = false;
+  clearTimeout(state.chunkTimerId);
+  clearInterval(state.elapsedTimerId);
+
+  if (state.activeRecorder && state.activeRecorder.state === "recording") {
+    try {
+      state.activeRecorder.stop();
+    } catch (_) {}
+  }
+  state.activeRecorder = null;
+
+  if (state.mediaStream) {
+    state.mediaStream.getTracks().forEach((track) => track.stop());
+    state.mediaStream = null;
+  }
+
+  if (els.sessionView) els.sessionView.hidden = true;
+  if (els.homeHero) els.homeHero.hidden = false;
+  resumeBackgroundVideo();
+}
+
+const DEMO_SCRIPTS = {
+  kyc: {
+    transcript: "Sir, aapka Bank KYC block ho gaya hai. 5 minute mein UPI PIN daaliye.",
+    english_translation: "Sir, your Bank KYC is blocked. Enter your UPI PIN in 5 minutes."
+  },
+  arrest: {
+    transcript: "This is CBI Cyber Cell. A parcel with illegal items is in your Aadhaar name. Stay on video.",
+    english_translation: "This is CBI Cyber Cell. A parcel with illegal items is in your Aadhaar name. Stay on video."
+  },
+  safe: {
+    transcript: "Maa, main ghar aa raha hoon. Sabzi aur doodh leke aau kya?",
+    english_translation: "Mom, I am coming home. Should I bring vegetables and milk?"
+  }
+};
+
+function loadFamilyConfig() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.family);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      state.familyConfig = {
+        name: parsed.name || "",
+        language: parsed.language || "en-IN",
+        enabled: parsed.enabled !== false
+      };
+    }
+  } catch (_) {}
+  renderFamilyStatus();
+}
+
+function renderFamilyStatus() {
+  if (!els.familyStatusText) return;
+  if (!state.familyConfig.enabled) {
+    els.familyStatusText.textContent = "Trusted family Telegram alert: Paused";
+    return;
+  }
+  const who = state.familyConfig.name ? `${state.familyConfig.name} · ` : "";
+  els.familyStatusText.textContent = `Trusted family Telegram alert: ${who}Ready`;
+}
+
+async function runSimulatedLine(scriptKey = "kyc") {
+  const sample = DEMO_SCRIPTS[scriptKey] || DEMO_SCRIPTS.kyc;
+  state.chunkCount += 1;
+  const currentChunk = state.chunkCount;
+  if (els.chunkCount) {
+    els.chunkCount.textContent = `Chunk #${currentChunk}`;
+  }
+
+  const result = await sendChunkToApi({
+    demo_script_text: sample.transcript,
+    language_code: state.language,
+    family_language_code: state.familyConfig.language || "en-IN",
+    cooldown_active: isCooldownActive()
+  });
+
+  if (result && result.transcript) {
+    appendTranscriptItem(result.transcript, result.english_translation, `Simulated #${currentChunk}`);
+    updateRiskUI(result);
+  } else {
+    appendTranscriptItem(sample.transcript, sample.english_translation, `Preview #${currentChunk}`);
+  }
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function setNoticeFile(file) {
+  if (!file) return;
+  const allowed = ["application/pdf", "image/png", "image/jpeg"];
+  if (!allowed.includes(file.type)) {
+    showToast("Please upload a PNG, JPG, or PDF file.");
+    return;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    showToast("File exceeds 10 MB limit.");
+    return;
+  }
+  state.selectedNoticeFile = file;
+  if (els.selectedFileName) els.selectedFileName.textContent = file.name;
+  if (els.selectedFileSize) els.selectedFileSize.textContent = formatBytes(file.size);
+  if (els.filePreviewCard) els.filePreviewCard.hidden = false;
+}
+
+function clearNoticeFile() {
+  state.selectedNoticeFile = null;
+  if (els.noticeFileInput) els.noticeFileInput.value = "";
+  if (els.filePreviewCard) els.filePreviewCard.hidden = true;
+}
+
+async function copyText(text, label) {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(`${label} copied to clipboard.`);
+  } catch (_) {
+    showToast("Unable to copy automatically. Please copy manually.");
+  }
+}
+
+function bindEvents() {
+  els.navLinks.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.getAttribute("data-nav");
+      if (target) switchView(target);
+    });
+  });
+
+  els.langSelects.forEach((select) => {
+    select.addEventListener("change", (e) => {
+      syncLanguage(e.target.value);
+    });
+  });
+
+  if (els.burgerBtn && els.mobileOverlay) {
+    els.burgerBtn.addEventListener("click", () => {
+      const isOpen = !els.mobileOverlay.hidden;
+      setMobileMenuOpen(!isOpen);
+    });
+    els.mobileOverlay.addEventListener("click", (e) => {
+      if (e.target === els.mobileOverlay) closeMobileMenu();
+    });
+  }
+
+  window.addEventListener("resize", () => {
+    if (window.innerWidth > 720) closeMobileMenu();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeMobileMenu();
+  });
+
+  if (els.activateShieldBtn) {
+    els.activateShieldBtn.addEventListener("click", () => startShieldSession());
+  }
+  if (els.backHomeBtn) {
+    els.backHomeBtn.addEventListener("click", () => stopShieldSession());
+  }
+  if (els.simulateLineBtn) {
+    els.simulateLineBtn.addEventListener("click", () => runSimulatedLine("kyc"));
+  }
+
+  if (els.openFamilyModalBtn && els.familyModal) {
+    els.openFamilyModalBtn.addEventListener("click", () => {
+      if (els.familyNameInput) els.familyNameInput.value = state.familyConfig.name;
+      if (els.familyLangInput) els.familyLangInput.value = state.familyConfig.language;
+      if (els.familyEnabledInput) els.familyEnabledInput.checked = state.familyConfig.enabled;
+      els.familyModal.showModal();
+    });
+  }
+
+  if (els.familyForm) {
+    els.familyForm.addEventListener("submit", () => {
+      state.familyConfig = {
+        name: (els.familyNameInput?.value || "").trim(),
+        language: els.familyLangInput?.value || "en-IN",
+        enabled: Boolean(els.familyEnabledInput?.checked)
+      };
+      localStorage.setItem(STORAGE_KEYS.family, JSON.stringify(state.familyConfig));
+      renderFamilyStatus();
+      showToast("Trusted family contact saved.");
+    });
+  }
+
+  if (els.openDemoModalBtn && els.demoModal) {
+    els.openDemoModalBtn.addEventListener("click", () => els.demoModal.showModal());
+  }
+
+  document.querySelectorAll("[data-close-dialog]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const dialogId = btn.getAttribute("data-close-dialog");
+      const dialog = dialogId ? document.getElementById(dialogId) : null;
+      if (dialog && dialog.open) dialog.close();
+    });
+  });
+
+  document.querySelectorAll("[data-demo]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const key = btn.getAttribute("data-demo");
+      if (els.demoModal && els.demoModal.open) els.demoModal.close();
+      await startShieldSession({ skipMic: true });
+      await runSimulatedLine(key);
+    });
+  });
+
+  if (els.dropZone && els.noticeFileInput) {
+    els.dropZone.addEventListener("click", () => els.noticeFileInput.click());
+    els.dropZone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        els.noticeFileInput.click();
+      }
+    });
+    els.dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      els.dropZone.classList.add("is-dragover");
+    });
+    els.dropZone.addEventListener("dragleave", () => {
+      els.dropZone.classList.remove("is-dragover");
+    });
+    els.dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      els.dropZone.classList.remove("is-dragover");
+      const file = e.dataTransfer?.files?.[0];
+      if (file) setNoticeFile(file);
+    });
+    els.noticeFileInput.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (file) setNoticeFile(file);
+    });
+  }
+
+  if (els.clearFileBtn) {
+    els.clearFileBtn.addEventListener("click", clearNoticeFile);
+  }
+
+  if (els.checkNoticeBtn) {
+    els.checkNoticeBtn.addEventListener("click", () => {
+      if (!state.selectedNoticeFile) {
+        showToast("Select a notice image/PDF or choose a sample notice first.");
+        return;
+      }
+      showToast("Notice queued — Document AI endpoint will be wired on Day 4.");
+    });
+  }
+
+  document.querySelectorAll(".sample-notice-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const kind = btn.getAttribute("data-sample");
+      if (els.verifyDefaultState) els.verifyDefaultState.hidden = true;
+      if (els.verifyResultState) els.verifyResultState.hidden = false;
+      if (els.verifyVerdictText) {
+        els.verifyVerdictText.textContent =
+          kind === "warrant"
+            ? "Fake Digital Arrest Warrant detected: Police & CBI never issue arrest warrants or demand video interrogation over WhatsApp."
+            : "Fake RBI KYC Notice detected: RBI never freezes individual bank accounts via WhatsApp or asks for UPI PIN verification.";
+      }
+      if (els.verifyExtractedSnippet) {
+        els.verifyExtractedSnippet.textContent =
+          kind === "warrant"
+            ? "Sample Extract: 'CBI CYBER CELL — ARREST WARRANT #8821. Stay on WhatsApp video call and transfer security deposit immediately.'"
+            : "Sample Extract: 'RESERVE BANK OF INDIA — URGENT KYC SUSPENSION. Verify your UPI PIN within 2 hours to avoid account freeze.'";
+      }
+    });
+  });
+
+  if (els.copyReportBtn) {
+    els.copyReportBtn.addEventListener("click", () => copyText(state.lastReport1930, "1930 incident brief"));
+  }
+  if (els.copyHelpReportBtn) {
+    els.copyHelpReportBtn.addEventListener("click", () => copyText(state.lastReport1930, "1930 incident brief"));
+  }
+}
+
+function init() {
+  cacheElements();
+  initBackgroundVideo();
+  const savedLang = localStorage.getItem(STORAGE_KEYS.language) || "hi-IN";
+  syncLanguage(savedLang);
+  loadFamilyConfig();
+  bindEvents();
+}
+
+document.addEventListener("DOMContentLoaded", init);

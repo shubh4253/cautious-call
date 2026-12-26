@@ -515,3 +515,270 @@ function stopShieldSession() {
   if (els.homeHero) els.homeHero.hidden = false;
   resumeBackgroundVideo();
 }
+
+const DEMO_SCRIPTS = {
+  kyc: {
+    transcript: "Sir, aapka Bank KYC block ho gaya hai. 5 minute mein UPI PIN daaliye.",
+    english_translation: "Sir, your Bank KYC is blocked. Enter your UPI PIN in 5 minutes."
+  },
+  arrest: {
+    transcript: "This is CBI Cyber Cell. A parcel with illegal items is in your Aadhaar name. Stay on video.",
+    english_translation: "This is CBI Cyber Cell. A parcel with illegal items is in your Aadhaar name. Stay on video."
+  },
+  safe: {
+    transcript: "Maa, main ghar aa raha hoon. Sabzi aur doodh leke aau kya?",
+    english_translation: "Mom, I am coming home. Should I bring vegetables and milk?"
+  }
+};
+
+function loadFamilyConfig() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.family);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      state.familyConfig = {
+        name: parsed.name || "",
+        language: parsed.language || "en-IN",
+        enabled: parsed.enabled !== false
+      };
+    }
+  } catch (_) {}
+  renderFamilyStatus();
+}
+
+function renderFamilyStatus() {
+  if (!els.familyStatusText) return;
+  if (!state.familyConfig.enabled) {
+    els.familyStatusText.textContent = "Trusted family Telegram alert: Paused";
+    return;
+  }
+  const who = state.familyConfig.name ? `${state.familyConfig.name} · ` : "";
+  els.familyStatusText.textContent = `Trusted family Telegram alert: ${who}Ready`;
+}
+
+async function runSimulatedLine(scriptKey = "kyc") {
+  const sample = DEMO_SCRIPTS[scriptKey] || DEMO_SCRIPTS.kyc;
+  state.chunkCount += 1;
+  const currentChunk = state.chunkCount;
+  if (els.chunkCount) {
+    els.chunkCount.textContent = `Chunk #${currentChunk}`;
+  }
+
+  const result = await sendChunkToApi({
+    demo_script_text: sample.transcript,
+    language_code: state.language,
+    family_language_code: state.familyConfig.language || "en-IN",
+    cooldown_active: isCooldownActive()
+  });
+
+  if (result && result.transcript) {
+    appendTranscriptItem(result.transcript, result.english_translation, `Simulated #${currentChunk}`);
+    updateRiskUI(result);
+  } else {
+    appendTranscriptItem(sample.transcript, sample.english_translation, `Preview #${currentChunk}`);
+  }
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function setNoticeFile(file) {
+  if (!file) return;
+  const allowed = ["application/pdf", "image/png", "image/jpeg"];
+  if (!allowed.includes(file.type)) {
+    showToast("Please upload a PNG, JPG, or PDF file.");
+    return;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    showToast("File exceeds 10 MB limit.");
+    return;
+  }
+  state.selectedNoticeFile = file;
+  if (els.selectedFileName) els.selectedFileName.textContent = file.name;
+  if (els.selectedFileSize) els.selectedFileSize.textContent = formatBytes(file.size);
+  if (els.filePreviewCard) els.filePreviewCard.hidden = false;
+}
+
+function clearNoticeFile() {
+  state.selectedNoticeFile = null;
+  if (els.noticeFileInput) els.noticeFileInput.value = "";
+  if (els.filePreviewCard) els.filePreviewCard.hidden = true;
+}
+
+async function copyText(text, label) {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(`${label} copied to clipboard.`);
+  } catch (_) {
+    showToast("Unable to copy automatically. Please copy manually.");
+  }
+}
+
+function bindEvents() {
+  els.navLinks.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.getAttribute("data-nav");
+      if (target) switchView(target);
+    });
+  });
+
+  els.langSelects.forEach((select) => {
+    select.addEventListener("change", (e) => {
+      syncLanguage(e.target.value);
+    });
+  });
+
+  if (els.burgerBtn && els.mobileOverlay) {
+    els.burgerBtn.addEventListener("click", () => {
+      const isOpen = !els.mobileOverlay.hidden;
+      setMobileMenuOpen(!isOpen);
+    });
+    els.mobileOverlay.addEventListener("click", (e) => {
+      if (e.target === els.mobileOverlay) closeMobileMenu();
+    });
+  }
+
+  window.addEventListener("resize", () => {
+    if (window.innerWidth > 720) closeMobileMenu();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeMobileMenu();
+  });
+
+  if (els.activateShieldBtn) {
+    els.activateShieldBtn.addEventListener("click", () => startShieldSession());
+  }
+  if (els.backHomeBtn) {
+    els.backHomeBtn.addEventListener("click", () => stopShieldSession());
+  }
+  if (els.simulateLineBtn) {
+    els.simulateLineBtn.addEventListener("click", () => runSimulatedLine("kyc"));
+  }
+
+  if (els.openFamilyModalBtn && els.familyModal) {
+    els.openFamilyModalBtn.addEventListener("click", () => {
+      if (els.familyNameInput) els.familyNameInput.value = state.familyConfig.name;
+      if (els.familyLangInput) els.familyLangInput.value = state.familyConfig.language;
+      if (els.familyEnabledInput) els.familyEnabledInput.checked = state.familyConfig.enabled;
+      els.familyModal.showModal();
+    });
+  }
+
+  if (els.familyForm) {
+    els.familyForm.addEventListener("submit", () => {
+      state.familyConfig = {
+        name: (els.familyNameInput?.value || "").trim(),
+        language: els.familyLangInput?.value || "en-IN",
+        enabled: Boolean(els.familyEnabledInput?.checked)
+      };
+      localStorage.setItem(STORAGE_KEYS.family, JSON.stringify(state.familyConfig));
+      renderFamilyStatus();
+      showToast("Trusted family contact saved.");
+    });
+  }
+
+  if (els.openDemoModalBtn && els.demoModal) {
+    els.openDemoModalBtn.addEventListener("click", () => els.demoModal.showModal());
+  }
+
+  document.querySelectorAll("[data-close-dialog]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const dialogId = btn.getAttribute("data-close-dialog");
+      const dialog = dialogId ? document.getElementById(dialogId) : null;
+      if (dialog && dialog.open) dialog.close();
+    });
+  });
+
+  document.querySelectorAll("[data-demo]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const key = btn.getAttribute("data-demo");
+      if (els.demoModal && els.demoModal.open) els.demoModal.close();
+      await startShieldSession({ skipMic: true });
+      await runSimulatedLine(key);
+    });
+  });
+
+  if (els.dropZone && els.noticeFileInput) {
+    els.dropZone.addEventListener("click", () => els.noticeFileInput.click());
+    els.dropZone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        els.noticeFileInput.click();
+      }
+    });
+    els.dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      els.dropZone.classList.add("is-dragover");
+    });
+    els.dropZone.addEventListener("dragleave", () => {
+      els.dropZone.classList.remove("is-dragover");
+    });
+    els.dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      els.dropZone.classList.remove("is-dragover");
+      const file = e.dataTransfer?.files?.[0];
+      if (file) setNoticeFile(file);
+    });
+    els.noticeFileInput.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (file) setNoticeFile(file);
+    });
+  }
+
+  if (els.clearFileBtn) {
+    els.clearFileBtn.addEventListener("click", clearNoticeFile);
+  }
+
+  if (els.checkNoticeBtn) {
+    els.checkNoticeBtn.addEventListener("click", () => {
+      if (!state.selectedNoticeFile) {
+        showToast("Select a notice image/PDF or choose a sample notice first.");
+        return;
+      }
+      showToast("Notice queued — Document AI endpoint will be wired on Day 4.");
+    });
+  }
+
+  document.querySelectorAll(".sample-notice-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const kind = btn.getAttribute("data-sample");
+      if (els.verifyDefaultState) els.verifyDefaultState.hidden = true;
+      if (els.verifyResultState) els.verifyResultState.hidden = false;
+      if (els.verifyVerdictText) {
+        els.verifyVerdictText.textContent =
+          kind === "warrant"
+            ? "Fake Digital Arrest Warrant detected: Police & CBI never issue arrest warrants or demand video interrogation over WhatsApp."
+            : "Fake RBI KYC Notice detected: RBI never freezes individual bank accounts via WhatsApp or asks for UPI PIN verification.";
+      }
+      if (els.verifyExtractedSnippet) {
+        els.verifyExtractedSnippet.textContent =
+          kind === "warrant"
+            ? "Sample Extract: 'CBI CYBER CELL — ARREST WARRANT #8821. Stay on WhatsApp video call and transfer security deposit immediately.'"
+            : "Sample Extract: 'RESERVE BANK OF INDIA — URGENT KYC SUSPENSION. Verify your UPI PIN within 2 hours to avoid account freeze.'";
+      }
+    });
+  });
+
+  if (els.copyReportBtn) {
+    els.copyReportBtn.addEventListener("click", () => copyText(state.lastReport1930, "1930 incident brief"));
+  }
+  if (els.copyHelpReportBtn) {
+    els.copyHelpReportBtn.addEventListener("click", () => copyText(state.lastReport1930, "1930 incident brief"));
+  }
+}
+
+function init() {
+  cacheElements();
+  initBackgroundVideo();
+  const savedLang = localStorage.getItem(STORAGE_KEYS.language) || "hi-IN";
+  syncLanguage(savedLang);
+  loadFamilyConfig();
+  bindEvents();
+}
+
+document.addEventListener("DOMContentLoaded", init);

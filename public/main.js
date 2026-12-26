@@ -15,14 +15,11 @@ const LANGUAGES = {
 
 const STORAGE_KEYS = {
   language: "cautiousCall.language",
-  family: "cautiousCall.familyConfig",
-  rateLimit: "cautiousCall.apiRequestLog"
+  family: "cautiousCall.familyConfig"
 };
 
 const CHUNK_INTERVAL_MS = 5000;
 const COOLDOWN_MS = 15000;
-const MAX_REQUESTS_PER_HOUR = 15;
-const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 
 const state = {
   activeView: "shield",
@@ -388,39 +385,7 @@ function playWarningAudio(base64Audio) {
   });
 }
 
-function getRecentApiTimestamps() {
-  const cutoff = Date.now() - RATE_LIMIT_WINDOW_MS;
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.rateLimit) || "[]");
-    if (!Array.isArray(raw)) return [];
-    return raw.filter((ts) => typeof ts === "number" && ts > cutoff);
-  } catch (_) {
-    return [];
-  }
-}
-
-function consumeApiRateSlot() {
-  const recent = getRecentApiTimestamps();
-  if (recent.length >= MAX_REQUESTS_PER_HOUR) {
-    const oldest = Math.min(...recent);
-    const waitMins = Math.max(1, Math.ceil((oldest + RATE_LIMIT_WINDOW_MS - Date.now()) / 60000));
-    return { allowed: false, waitMins };
-  }
-  recent.push(Date.now());
-  localStorage.setItem(STORAGE_KEYS.rateLimit, JSON.stringify(recent));
-  return { allowed: true, remaining: MAX_REQUESTS_PER_HOUR - recent.length };
-}
-
 async function sendChunkToApi(payload) {
-  const slot = consumeApiRateSlot();
-  if (!slot.allowed) {
-    showToast(`Rate limit reached (15 requests/hour). Try again in ~${slot.waitMins} min.`);
-    if (state.sessionActive) {
-      stopShieldSession();
-    }
-    return null;
-  }
-
   try {
     const response = await fetch("/api/analyze-chunk", {
       method: "POST",

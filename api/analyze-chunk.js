@@ -1,36 +1,4 @@
 const SARVAM_STT_URL = 'https://api.sarvam.ai/speech-to-text';
-const MAX_REQUESTS_PER_HOUR = 15;
-const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
-const rateLimitStore = new Map();
-
-function getClientIp(req) {
-  const fwd = req.headers?.['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.trim()) {
-    return fwd.split(',')[0].trim();
-  }
-  return req.headers?.['x-real-ip'] || req.socket?.remoteAddress || 'unknown';
-}
-
-function checkRateLimit(req, res) {
-  const ip = getClientIp(req);
-  const now = Date.now();
-  const cutoff = now - RATE_LIMIT_WINDOW_MS;
-  const recent = (rateLimitStore.get(ip) || []).filter((ts) => ts > cutoff);
-
-  if (recent.length >= MAX_REQUESTS_PER_HOUR) {
-    const retryAfterSec = Math.max(1, Math.ceil((recent[0] + RATE_LIMIT_WINDOW_MS - now) / 1000));
-    res.setHeader('Retry-After', String(retryAfterSec));
-    res.setHeader('X-RateLimit-Limit', String(MAX_REQUESTS_PER_HOUR));
-    res.setHeader('X-RateLimit-Remaining', '0');
-    return false;
-  }
-
-  recent.push(now);
-  rateLimitStore.set(ip, recent);
-  res.setHeader('X-RateLimit-Limit', String(MAX_REQUESTS_PER_HOUR));
-  res.setHeader('X-RateLimit-Remaining', String(MAX_REQUESTS_PER_HOUR - recent.length));
-  return true;
-}
 
 function setCorsHeaders(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -56,12 +24,6 @@ export default async function handler(req, res) {
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed. Use POST.' });
-  }
-
-  if (!checkRateLimit(req, res)) {
-    return res.status(429).json({
-      error: 'Rate limit exceeded. Maximum 15 requests per hour allowed.',
-    });
   }
 
   const rawKey = process.env.SARVAM_API_KEY;
@@ -104,9 +66,13 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Decoded audio buffer is empty.' });
     }
 
-    const ext = getExtensionFromMime(mime_type);
+    const cleanMimeType = (typeof mime_type === 'string' ? mime_type : 'audio/webm')
+      .split(';')[0]
+      .trim()
+      .toLowerCase() || 'audio/webm';
+    const ext = getExtensionFromMime(cleanMimeType);
     const formData = new FormData();
-    const audioBlob = new Blob([audioBuffer], { type: mime_type });
+    const audioBlob = new Blob([audioBuffer], { type: cleanMimeType });
     formData.append('file', audioBlob, `chunk.${ext}`);
     formData.append('model', 'saaras:v4');
     formData.append('mode', 'translate');

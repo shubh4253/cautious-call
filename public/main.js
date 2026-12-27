@@ -122,6 +122,12 @@ const state = {
   lastAlertAt: 0,
   lastReport1930: "",
   lastWarningAudioBase64: null,
+  transcriptHistory: "",
+  englishTranscriptHistory: "",
+  sessionRiskScore: 0,
+  sessionCues: [],
+  fullReportGenerated: false,
+  isGeneratingReport: false,
   selectedNoticeFile: null,
   toastTimerId: null
 };
@@ -181,9 +187,15 @@ function cacheElements() {
   els.cueChips = document.getElementById("cueChips");
   els.warningText = document.getElementById("warningText");
   els.replayWarningBtn = document.getElementById("replayWarningBtn");
+  els.familyAlertCard = document.getElementById("familyAlertCard");
   els.familySentTag = document.getElementById("familySentTag");
   els.familyCardBody = document.getElementById("familyCardBody");
+  els.openFamilyModalInSessionBtn = document.getElementById("openFamilyModalInSessionBtn");
+  els.reportCard = document.getElementById("reportCard");
+  els.reportLocalSummary = document.getElementById("reportLocalSummary");
   els.report1930Text = document.getElementById("report1930Text");
+  els.reportTimestamp = document.getElementById("reportTimestamp");
+  els.generateReportBtn = document.getElementById("generateReportBtn");
   els.copyReportBtn = document.getElementById("copyReportBtn");
   els.copyHelpReportBtn = document.getElementById("copyHelpReportBtn");
 
@@ -348,12 +360,63 @@ function updateCooldownChip() {
   els.cooldownStatus.textContent = `15s Cooldown: ${remaining}s`;
 }
 
+function formatReport1930(rawReport) {
+  if (!rawReport) return "";
+  if (typeof rawReport === "string") return rawReport.trim();
+  if (typeof rawReport === "object") {
+    const lines = [];
+    if (rawReport.scam_type) lines.push(`Incident Category: ${rawReport.scam_type}`);
+    if (typeof rawReport.risk_score === "number") lines.push(`Risk Score: ${rawReport.risk_score}/100`);
+    if (Array.isArray(rawReport.detected_cues) && rawReport.detected_cues.length) {
+      lines.push(`Detected Cues: ${rawReport.detected_cues.join(", ")}`);
+    }
+    if (rawReport.summary_en) lines.push(`Summary: ${rawReport.summary_en}`);
+    if (rawReport.helpline || rawReport.portal) {
+      lines.push(`Report: Call ${rawReport.helpline || "1930"} · ${rawReport.portal || "https://cybercrime.gov.in"}`);
+    }
+    return lines.join("\n").trim();
+  }
+  return "";
+}
+
 function resetSessionUI() {
   state.chunkCount = 0;
   state.lastAlertAt = 0;
   state.lastWarningAudioBase64 = null;
   state.transcriptHistory = "";
+  state.englishTranscriptHistory = "";
+  state.sessionRiskScore = 0;
+  state.sessionCues = [];
+  state.fullReportGenerated = false;
+  state.isGeneratingReport = false;
   stopWarningAudio();
+
+  if (els.familyAlertCard) els.familyAlertCard.classList.remove("is-sent");
+  if (els.familySentTag) {
+    els.familySentTag.textContent = "Standby";
+    els.familySentTag.classList.remove("is-sent");
+  }
+  if (els.familyCardBody) {
+    els.familyCardBody.textContent = "Notifies your trusted contact in their preferred language on CRITICAL threat.";
+  }
+  if (els.reportCard) els.reportCard.classList.remove("is-ready");
+  if (els.reportLocalSummary) {
+    els.reportLocalSummary.hidden = true;
+    els.reportLocalSummary.textContent = "";
+  }
+  if (els.report1930Text) {
+    els.report1930Text.textContent = "Structured NCRP/1930 cybercrime summary will appear here on high-risk calls.";
+  }
+  if (els.reportTimestamp) {
+    els.reportTimestamp.hidden = true;
+    els.reportTimestamp.textContent = "";
+  }
+  if (els.generateReportBtn) {
+    els.generateReportBtn.disabled = true;
+  }
+  if (els.copyReportBtn) {
+    els.copyReportBtn.disabled = true;
+  }
 
   if (els.chunkCount) els.chunkCount.textContent = "Chunk #0";
   if (els.sessionTimer) els.sessionTimer.textContent = "00:00";
@@ -579,18 +642,122 @@ function updateRiskUI(data) {
     }
   }
 
-  if (data.family_alert_sent && els.familySentTag && els.familyCardBody) {
-    els.familySentTag.textContent = "Sent";
-    const contact = state.familyConfig.name || "Trusted contact";
-    els.familyCardBody.textContent = `Telegram alert dispatched to ${contact} (${state.familyConfig.language}).`;
+  if (data.transcript) {
+    state.transcriptHistory = state.transcriptHistory
+      ? (state.transcriptHistory.includes(data.transcript) ? state.transcriptHistory : `${state.transcriptHistory} ${data.transcript}`.trim())
+      : data.transcript;
+  }
+  const translatedLine = data.english_translation || data.english_transcript;
+  if (translatedLine) {
+    state.englishTranscriptHistory = state.englishTranscriptHistory
+      ? (state.englishTranscriptHistory.includes(translatedLine) ? state.englishTranscriptHistory : `${state.englishTranscriptHistory} ${translatedLine}`.trim())
+      : translatedLine;
+  }
+  if (score > state.sessionRiskScore) state.sessionRiskScore = score;
+  if (Array.isArray(data.cues) && data.cues.length) {
+    state.sessionCues = Array.from(new Set([...state.sessionCues, ...data.cues]));
+  }
+  if (els.generateReportBtn && (state.transcriptHistory || state.englishTranscriptHistory) && (isCritical || isWarn)) {
+    els.generateReportBtn.disabled = state.isGeneratingReport;
   }
 
-  const reportText = data.incident_report_1930 || data.report_1930;
-  if (reportText && els.report1930Text) {
-    state.lastReport1930 = reportText;
-    els.report1930Text.textContent = reportText;
+  if (data.family_alert_sent && els.familySentTag && els.familyCardBody) {
+    const sentAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    els.familySentTag.textContent = "Alert Sent";
+    els.familySentTag.classList.add("is-sent");
+    if (els.familyAlertCard) els.familyAlertCard.classList.add("is-sent");
+    const contact = state.familyConfig.name || "Trusted contact";
+    els.familyCardBody.textContent = `Telegram alert sent to ${contact} (${state.familyConfig.language}) at ${sentAt}.`;
+  }
+
+  const rawReport = data.incident_report_1930 || data.report_1930;
+  const formattedReport = formatReport1930(rawReport);
+  if (formattedReport && els.report1930Text && !state.fullReportGenerated) {
+    state.lastReport1930 = formattedReport;
+    els.report1930Text.textContent = formattedReport;
+    if (els.reportCard) els.reportCard.classList.add("is-ready");
+    if (rawReport && typeof rawReport === "object" && rawReport.timestamp_ist && els.reportTimestamp) {
+      els.reportTimestamp.hidden = false;
+      els.reportTimestamp.textContent = `Logged ${rawReport.timestamp_ist} IST`;
+    }
     if (els.copyReportBtn) els.copyReportBtn.disabled = false;
     if (els.copyHelpReportBtn) els.copyHelpReportBtn.disabled = false;
+  }
+
+  if (isCritical && !state.fullReportGenerated && !state.isGeneratingReport && (state.englishTranscriptHistory || state.transcriptHistory)) {
+    generateFullReport1930();
+  }
+}
+
+async function generateFullReport1930() {
+  if (state.isGeneratingReport) return;
+  const englishText = state.englishTranscriptHistory || state.transcriptHistory;
+  if (!englishText) {
+    showToast("No transcript yet to build a 1930 report.");
+    return;
+  }
+
+  state.isGeneratingReport = true;
+  if (els.generateReportBtn) {
+    els.generateReportBtn.disabled = true;
+    els.generateReportBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Generating…';
+  }
+  updatePipelineStrip({
+    saaras: "done",
+    prism: state.sessionRiskScore >= 70 ? "alert" : "done",
+    bulbul: state.lastWarningAudioBase64 ? "alert" : null,
+    mayura: "processing",
+    sarvam105b: "processing"
+  });
+
+  try {
+    const response = await fetch("/api/generate-report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        transcript: state.transcriptHistory,
+        english_transcript: englishText,
+        cues: state.sessionCues,
+        risk_score: state.sessionRiskScore,
+        language_code: state.language
+      })
+    });
+    if (!response.ok) {
+      throw new Error(`Report API returned ${response.status}`);
+    }
+    const data = await response.json();
+    if (data.summary_local && els.reportLocalSummary) {
+      els.reportLocalSummary.hidden = false;
+      els.reportLocalSummary.textContent = data.summary_local;
+    }
+    if (data.report_text_en && els.report1930Text) {
+      state.lastReport1930 = data.report_text_en;
+      state.fullReportGenerated = true;
+      els.report1930Text.textContent = data.report_text_en;
+      if (els.reportCard) els.reportCard.classList.add("is-ready");
+      if (els.copyReportBtn) els.copyReportBtn.disabled = false;
+      if (els.copyHelpReportBtn) els.copyHelpReportBtn.disabled = false;
+    }
+    if (data.generated_at_ist && els.reportTimestamp) {
+      els.reportTimestamp.hidden = false;
+      els.reportTimestamp.textContent = `Generated by Sarvam 105B + Mayura · ${data.generated_at_ist} IST`;
+    }
+    updatePipelineStrip({
+      saaras: "done",
+      prism: state.sessionRiskScore >= 70 ? "alert" : "done",
+      bulbul: state.lastWarningAudioBase64 ? "alert" : null,
+      mayura: "done",
+      sarvam105b: "done"
+    });
+    showToast("Full 1930 incident brief ready.");
+  } catch (err) {
+    console.warn("generate-report unavailable:", err.message);
+  } finally {
+    state.isGeneratingReport = false;
+    if (els.generateReportBtn) {
+      els.generateReportBtn.disabled = false;
+      els.generateReportBtn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Generate Full Brief';
+    }
   }
 }
 
@@ -1047,13 +1214,22 @@ function bindEvents() {
     els.simulateLineBtn.addEventListener("click", () => runSimulatedLine("kyc"));
   }
 
-  if (els.openFamilyModalBtn && els.familyModal) {
-    els.openFamilyModalBtn.addEventListener("click", () => {
-      if (els.familyNameInput) els.familyNameInput.value = state.familyConfig.name;
-      if (els.familyLangInput) els.familyLangInput.value = state.familyConfig.language;
-      if (els.familyEnabledInput) els.familyEnabledInput.checked = state.familyConfig.enabled;
-      els.familyModal.showModal();
-    });
+  const openFamilyModal = () => {
+    if (!els.familyModal) return;
+    if (els.familyNameInput) els.familyNameInput.value = state.familyConfig.name;
+    if (els.familyLangInput) els.familyLangInput.value = state.familyConfig.language;
+    if (els.familyEnabledInput) els.familyEnabledInput.checked = state.familyConfig.enabled;
+    els.familyModal.showModal();
+  };
+
+  if (els.openFamilyModalBtn) {
+    els.openFamilyModalBtn.addEventListener("click", openFamilyModal);
+  }
+  if (els.openFamilyModalInSessionBtn) {
+    els.openFamilyModalInSessionBtn.addEventListener("click", openFamilyModal);
+  }
+  if (els.generateReportBtn) {
+    els.generateReportBtn.addEventListener("click", () => generateFullReport1930());
   }
 
   if (els.familyForm) {

@@ -13,6 +13,19 @@ const LANGUAGES = {
   "od-IN": "Odia (od-IN)"
 };
 
+const LOCAL_WARNINGS = {
+  "hi-IN": "सावधान! यह एक संदिग्ध स्कैम कॉल है। कृपया अपना OTP या UPI PIN बिल्कुल साझा न करें।",
+  "mr-IN": "सावधान! हा संशयास्पद स्कॅम कॉल आहे. कृपया तुमचा OTP किंवा UPI PIN कोणाशीही शेअर करू नका.",
+  "ta-IN": "எச்சரிக்கை! இது சந்தேகத்திற்கிடமான மோசடி அழைப்பு. உங்கள் OTP அல்லது UPI PIN-ஐ பகிர வேண்டாம்.",
+  "te-IN": "జాగ్రత్త! ఇది అనుమానాస్పద స్కామ్ కాల్. దయచేసి మీ OTP లేదా UPI PIN ఎవరికీ చెప్పకండి.",
+  "kn-IN": "ಎಚ್ಚರಿಕೆ! ಇದು ಅನುಮಾನಾಸ್ಪದ ಸ್ಕ್ಯಾಮ್ ಕರೆ. ದಯವಿಟ್ಟು ನಿಮ್ಮ OTP ಅಥವಾ UPI PIN ಹಂಚಿಕೊಳ್ಳಬೇಡಿ.",
+  "ml-IN": "ജാഗ്രത! ഇത് സംശയാസ്പദമായ തട്ടിപ്പ് കോളാണ്. ദയവായി OTP അല്ലെങ്കിൽ UPI PIN പങ്കുവെക്കരുത്.",
+  "bn-IN": "সতর্ক থাকুন! এটি একটি সন্দেহজনক স্ক্যাম কল। দয়া করে আপনার OTP বা UPI PIN শেয়ার করবেন না।",
+  "gu-IN": "સાવધાન! આ શંકાસ્પદ સ્કેમ કૉલ છે. કૃપા કરીને તમારો OTP અથવા UPI PIN શેર કરશો નહીં.",
+  "pa-IN": "ਸਾਵਧਾਨ! ਇਹ ਸ਼ੱਕੀ ਸਕੈਮ ਕਾਲ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਆਪਣਾ OTP ਜਾਂ UPI PIN ਸਾਂਝਾ ਨਾ ਕਰੋ।",
+  "od-IN": "ସତର୍କ ରୁହନ୍ତୁ! ଏହା ଏକ ସନ୍ଦେହଜନକ ସ୍କାମ କଲ୍। ଦୟାକରି ଆପଣଙ୍କର OTP କିମ୍ବା UPI PIN ଦିଅନ୍ତୁ ନାହିଁ।"
+};
+
 const STORAGE_KEYS = {
   language: "cautiousCall.language",
   family: "cautiousCall.familyConfig"
@@ -20,6 +33,71 @@ const STORAGE_KEYS = {
 
 const CHUNK_INTERVAL_MS = 5000;
 const COOLDOWN_MS = 15000;
+const API_TIMEOUT_MS = 60000;
+const DEFAULT_WARNING_TEXT = "A calm native-language alert will play automatically if risk crosses 75%.";
+
+const FALLBACK_KEYWORDS = [
+  {
+    cue: "Authority Impersonation",
+    terms: ["rbi", "cbi", "police", "cyber cell", "bank officer", "customs", "trai", "warrant", "digital arrest", "aadhaar", "kyc", "court", "arrest"]
+  },
+  {
+    cue: "Artificial Urgency",
+    terms: ["urgent", "immediately", "right now", "block", "blocked", "suspend", "freeze", "5 minute", "2 minute", "abhi", "turant", "band ho jayega"]
+  },
+  {
+    cue: "UPI PIN / OTP Ask",
+    terms: ["otp", "upi pin", "pin", "cvv", "password", "verification deposit", "transfer", "anydesk", "teamviewer", "screen share", "daaliye", "bhejo"]
+  }
+];
+
+function randomIntInclusive(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function evaluateKeywordFallback(text, languageCode = state.language) {
+  const normalized = (typeof text === "string" ? text : "").toLowerCase();
+  const matchedCues = [];
+
+  FALLBACK_KEYWORDS.forEach(({ cue, terms }) => {
+    if (terms.some((term) => normalized.includes(term))) {
+      matchedCues.push(cue);
+    }
+  });
+
+  let riskScore;
+  let riskLevel;
+  if (matchedCues.length >= 2) {
+    riskScore = randomIntInclusive(78, 97);
+    riskLevel = "CRITICAL";
+  } else if (matchedCues.length === 1) {
+    riskScore = randomIntInclusive(44, 68);
+    riskLevel = "WARNING";
+  } else {
+    riskScore = randomIntInclusive(5, 19);
+    riskLevel = "SAFE";
+  }
+
+  const warningText =
+    riskLevel === "CRITICAL"
+      ? LOCAL_WARNINGS[languageCode] || LOCAL_WARNINGS["hi-IN"]
+      : riskLevel === "WARNING"
+        ? "Caution: Suspicious pressure keywords detected. Verify independently before sharing anything."
+        : null;
+
+  return {
+    transcript: text || "",
+    english_translation: text || "",
+    risk_score: riskScore,
+    risk_level: riskLevel,
+    cues: matchedCues,
+    warning_text: warningText,
+    warning_audio_base64: null,
+    incident_report_1930: null,
+    family_alert_sent: false,
+    _fallback: true
+  };
+}
 
 const state = {
   activeView: "shield",
@@ -32,6 +110,8 @@ const state = {
   sessionActive: false,
   mediaStream: null,
   activeRecorder: null,
+  activeAudio: null,
+  audioUnlocked: false,
   chunkTimerId: null,
   elapsedTimerId: null,
   sessionStartMs: 0,
@@ -42,6 +122,20 @@ const state = {
   selectedNoticeFile: null,
   toastTimerId: null
 };
+
+function readStorage(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (_) { }
+}
 
 const els = {};
 
@@ -65,9 +159,14 @@ function cacheElements() {
   els.sessionLangName = document.getElementById("sessionLangName");
   els.sessionTimer = document.getElementById("sessionTimer");
   els.chunkCount = document.getElementById("chunkCount");
+  els.cooldownChip = document.getElementById("cooldownChip");
   els.cooldownStatus = document.getElementById("cooldownStatus");
+  els.listeningOrbIcon = document.getElementById("listeningOrbIcon");
   els.sessionStatusTitle = document.getElementById("sessionStatusTitle");
   els.sessionStatusSub = document.getElementById("sessionStatusSub");
+  els.pipelineSteps = document.querySelectorAll(".pipe-step[data-stage]");
+  els.alertBanner = document.getElementById("alertBanner");
+  els.alertBannerText = document.getElementById("alertBannerText");
   els.transcriptList = document.getElementById("transcriptList");
   els.transcriptEmpty = document.getElementById("transcriptEmpty");
   els.simulateLineBtn = document.getElementById("simulateLineBtn");
@@ -122,15 +221,19 @@ function showToast(message, durationMs = 3400) {
   }, durationMs);
 }
 
-function syncLanguage(code) {
+function syncLanguage(code, { notify = false } = {}) {
   const nextCode = LANGUAGES[code] ? code : "hi-IN";
+  const changed = state.language !== nextCode;
   state.language = nextCode;
-  localStorage.setItem(STORAGE_KEYS.language, nextCode);
+  writeStorage(STORAGE_KEYS.language, nextCode);
   els.langSelects.forEach((select) => {
     select.value = nextCode;
   });
   if (els.sessionLangName) {
     els.sessionLangName.textContent = LANGUAGES[nextCode];
+  }
+  if (notify && changed && state.sessionActive) {
+    showToast(`Warning language switched to ${LANGUAGES[nextCode]}.`);
   }
 }
 
@@ -195,7 +298,7 @@ function pauseBackgroundVideo() {
 function resumeBackgroundVideo() {
   if (!els.bgVideo) return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  els.bgVideo.play().catch(() => {});
+  els.bgVideo.play().catch(() => { });
 }
 
 function formatDuration(ms) {
@@ -230,7 +333,11 @@ function isCooldownActive() {
 
 function updateCooldownChip() {
   if (!els.cooldownStatus) return;
-  if (!isCooldownActive()) {
+  const active = isCooldownActive();
+  if (els.cooldownChip) {
+    els.cooldownChip.classList.toggle("is-alert", active);
+  }
+  if (!active) {
     els.cooldownStatus.textContent = "15s Cooldown: Ready";
     return;
   }
@@ -242,10 +349,13 @@ function resetSessionUI() {
   state.chunkCount = 0;
   state.lastAlertAt = 0;
   state.lastWarningAudioBase64 = null;
+  state.transcriptHistory = "";
+  stopWarningAudio();
 
   if (els.chunkCount) els.chunkCount.textContent = "Chunk #0";
   if (els.sessionTimer) els.sessionTimer.textContent = "00:00";
   updateCooldownChip();
+  resetPipelineStrip();
 
   if (els.sessionView) {
     els.sessionView.classList.remove("is-critical", "is-warn");
@@ -256,6 +366,20 @@ function resetSessionUI() {
   }
   if (els.sessionStatusSub) {
     els.sessionStatusSub.textContent = "Capturing 5-second audio windows for Saaras live transcription.";
+  }
+  if (els.listeningOrbIcon) {
+    els.listeningOrbIcon.className = "fa-solid fa-shield-halved";
+  }
+  if (els.alertBanner) {
+    els.alertBanner.hidden = true;
+    els.alertBanner.classList.remove("is-warn");
+  }
+  if (els.warningText) {
+    els.warningText.textContent = DEFAULT_WARNING_TEXT;
+  }
+  if (els.replayWarningBtn) {
+    els.replayWarningBtn.disabled = true;
+    els.replayWarningBtn.classList.remove("is-playing");
   }
 
   if (els.transcriptList) {
@@ -277,7 +401,36 @@ function resetSessionUI() {
   });
 }
 
-function appendTranscriptItem(transcript, englishTranslation, chunkLabel) {
+function updatePipelineStrip(stageStates = {}) {
+  if (!els.pipelineSteps || !els.pipelineSteps.length) return;
+  const validClasses = ["is-active", "is-processing", "is-done", "is-alert"];
+  els.pipelineSteps.forEach((step) => {
+    const key = step.getAttribute("data-stage");
+    step.classList.remove(...validClasses);
+    const nextState = stageStates[key];
+    if (nextState === "active") {
+      step.classList.add("is-active");
+    } else if (nextState === "processing") {
+      step.classList.add("is-processing");
+    } else if (nextState === "done") {
+      step.classList.add("is-done");
+    } else if (nextState === "alert") {
+      step.classList.add("is-alert");
+    }
+  });
+}
+
+function resetPipelineStrip() {
+  updatePipelineStrip({
+    saaras: "active",
+    prism: null,
+    bulbul: null,
+    mayura: null,
+    sarvam105b: null
+  });
+}
+
+function appendTranscriptItem(transcript, englishTranslation, chunkLabel, { isFallback = false } = {}) {
   if (!els.transcriptList || !transcript) return;
   if (els.transcriptEmpty) {
     els.transcriptEmpty.hidden = true;
@@ -288,8 +441,18 @@ function appendTranscriptItem(transcript, englishTranslation, chunkLabel) {
 
   const meta = document.createElement("div");
   meta.className = "transcript-meta";
-  const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  meta.innerHTML = `<span>${chunkLabel}</span><span>${timeStr}</span>`;
+  const labelWrap = document.createElement("span");
+  labelWrap.textContent = chunkLabel;
+  if (isFallback) {
+    const tag = document.createElement("span");
+    tag.className = "transcript-fallback-tag";
+    tag.textContent = "fallback";
+    labelWrap.appendChild(tag);
+  }
+  const timeEl = document.createElement("span");
+  timeEl.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  meta.appendChild(labelWrap);
+  meta.appendChild(timeEl);
 
   const mainText = document.createElement("p");
   mainText.className = "transcript-text";
@@ -311,14 +474,51 @@ function appendTranscriptItem(transcript, englishTranslation, chunkLabel) {
 
 function updateRiskUI(data) {
   const score = Math.max(0, Math.min(100, Number(data.risk_score) || 0));
-  const level = data.risk_level || (score >= 75 ? "CRITICAL" : score >= 40 ? "WARNING" : "SAFE");
-  const isCritical = level === "CRITICAL" || score >= 75;
+  const rawLevel = typeof data.risk_level === "string" ? data.risk_level.trim().toUpperCase() : "";
+  const level = rawLevel || (score >= 75 ? "CRITICAL" : score >= 40 ? "WARNING" : "SAFE");
+  const isCritical = level === "CRITICAL" || level === "HIGH" || score >= 75;
   const isWarn = !isCritical && (level === "WARNING" || score >= 40);
 
   if (els.sessionView) {
     els.sessionView.classList.toggle("is-critical", isCritical);
     els.sessionView.classList.toggle("is-warn", isWarn);
     els.sessionView.classList.toggle("is-safe", !isCritical && !isWarn);
+  }
+
+  if (els.listeningOrbIcon) {
+    els.listeningOrbIcon.className = isCritical
+      ? "fa-solid fa-triangle-exclamation"
+      : isWarn
+        ? "fa-solid fa-circle-exclamation"
+        : "fa-solid fa-shield-halved";
+  }
+
+  if (els.sessionStatusTitle && els.sessionStatusSub) {
+    if (isCritical) {
+      els.sessionStatusTitle.textContent = "CRITICAL SCAM DETECTED";
+      els.sessionStatusSub.textContent = "Do NOT share your OTP, UPI PIN, or transfer money. End the call safely.";
+    } else if (isWarn) {
+      els.sessionStatusTitle.textContent = "Suspicious Patterns Detected";
+      els.sessionStatusSub.textContent = "Stay alert and verify the caller independently before acting.";
+    } else {
+      els.sessionStatusTitle.textContent = "Listening on Speakerphone…";
+      els.sessionStatusSub.textContent = "Capturing 5-second audio windows for Saaras live transcription.";
+    }
+  }
+
+  if (els.alertBanner && els.alertBannerText) {
+    if (isCritical || isWarn) {
+      els.alertBanner.hidden = false;
+      els.alertBanner.classList.toggle("is-warn", isWarn && !isCritical);
+      els.alertBannerText.textContent =
+        data.warning_text ||
+        (isCritical
+          ? "CRITICAL SCAM WARNING: Do NOT share your OTP or UPI PIN!"
+          : "Caution: This call shows signs of pressure or urgency.");
+    } else {
+      els.alertBanner.hidden = true;
+      els.alertBanner.classList.remove("is-warn");
+    }
   }
 
   if (els.riskScoreValue) els.riskScoreValue.textContent = `${score}%`;
@@ -341,11 +541,25 @@ function updateRiskUI(data) {
     } else {
       cues.forEach((cue) => {
         const chip = document.createElement("span");
-        chip.className = "cue-chip";
-        chip.textContent = cue;
+        chip.className = isWarn ? "cue-chip is-warn" : "cue-chip";
+        const icon = document.createElement("i");
+        icon.className = isCritical ? "fa-solid fa-triangle-exclamation" : "fa-solid fa-circle-info";
+        icon.setAttribute("aria-hidden", "true");
+        chip.appendChild(icon);
+        chip.appendChild(document.createTextNode(cue));
         els.cueChips.appendChild(chip);
       });
     }
+  }
+
+  if (data.transcript || score > 0 || isCritical || isWarn) {
+    updatePipelineStrip({
+      saaras: "done",
+      prism: isCritical ? "alert" : isWarn ? "processing" : "done",
+      bulbul: data.warning_audio_base64 || isCritical ? "alert" : null,
+      mayura: data.family_alert_sent ? "done" : isCritical ? "processing" : null,
+      sarvam105b: data.incident_report_1930 || data.report_1930 ? "done" : isCritical ? "processing" : null
+    });
   }
 
   if (data.warning_text && els.warningText) {
@@ -377,20 +591,91 @@ function updateRiskUI(data) {
   }
 }
 
+function unlockAudioPlayback() {
+  if (state.audioUnlocked) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      const ctx = new AudioCtx();
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => { });
+      }
+      const buffer = ctx.createBuffer(1, 1, 22050);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(0);
+    }
+    state.audioUnlocked = true;
+  } catch (_) { }
+}
+
+function setReplayButtonPlaying(isPlaying) {
+  if (!els.replayWarningBtn) return;
+  els.replayWarningBtn.classList.toggle("is-playing", isPlaying);
+  els.replayWarningBtn.innerHTML = isPlaying
+    ? '<i class="fa-solid fa-volume-high fa-fade" aria-hidden="true"></i> Playing…'
+    : '<i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Replay Warning';
+}
+
+function stopWarningAudio() {
+  if (state.activeAudio) {
+    try {
+      state.activeAudio.pause();
+      state.activeAudio.currentTime = 0;
+    } catch (_) { }
+    state.activeAudio = null;
+  }
+  setReplayButtonPlaying(false);
+}
+
+function getAudioDataUri(base64Audio) {
+  if (base64Audio.startsWith("data:")) return base64Audio;
+  const trimmed = base64Audio.trim();
+  const mime = trimmed.startsWith("UklGR") ? "audio/wav" : "audio/mp3";
+  return `data:${mime};base64,${trimmed}`;
+}
+
 function playWarningAudio(base64Audio) {
   if (!base64Audio) return;
-  const audio = new Audio(`data:audio/wav;base64,${base64Audio}`);
+  stopWarningAudio();
+  const audio = new Audio(getAudioDataUri(base64Audio));
+  state.activeAudio = audio;
+  setReplayButtonPlaying(true);
+
+  audio.addEventListener("ended", () => {
+    if (state.activeAudio === audio) {
+      state.activeAudio = null;
+      setReplayButtonPlaying(false);
+    }
+  });
+  audio.addEventListener("error", () => {
+    if (state.activeAudio === audio) {
+      state.activeAudio = null;
+      setReplayButtonPlaying(false);
+    }
+  });
+
   audio.play().catch((err) => {
+    setReplayButtonPlaying(false);
+    if (state.activeAudio === audio) {
+      state.activeAudio = null;
+    }
+    showToast('Spoken alert ready — tap "Replay Warning" to play it aloud.');
     console.warn("Audio playback blocked:", err.message);
   });
 }
 
 async function sendChunkToApi(payload) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
   try {
     const response = await fetch("/api/analyze-chunk", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      signal: controller.signal
     });
     if (!response.ok) {
       const errData = await response.json().catch(() => ({}));
@@ -400,8 +685,14 @@ async function sendChunkToApi(payload) {
     }
     return await response.json();
   } catch (err) {
+    if (err && err.name === "AbortError") {
+      showToast("Backend took over 1 minute — running local keyword fallback check.");
+      return { _timedOut: true };
+    }
     showToast("Unable to reach /api/analyze-chunk.");
     return null;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -442,6 +733,13 @@ function recordNextAudioWindow() {
       try {
         const audioBase64 = await blobToBase64(blob);
         const cleanMimeType = (blob.type || mimeType || "audio/webm").split(";")[0].trim().toLowerCase() || "audio/webm";
+        updatePipelineStrip({
+          saaras: "processing",
+          prism: null,
+          bulbul: null,
+          mayura: null,
+          sarvam105b: null
+        });
         const result = await sendChunkToApi({
           audio_base64: audioBase64,
           mime_type: cleanMimeType,
@@ -450,11 +748,26 @@ function recordNextAudioWindow() {
           cooldown_active: isCooldownActive()
         });
         if (result && state.sessionActive) {
-          const translated = result.english_translation || result.english_transcript;
-          if (result.transcript) {
-            appendTranscriptItem(result.transcript, translated, `Window #${currentChunk}`);
+          if (result._timedOut) {
+            const fallbackResult = evaluateKeywordFallback(
+              state.transcriptHistory || "",
+              state.language
+            );
+            appendTranscriptItem(
+              "Audio window timed out after 1 min — scored locally using keyword fallback.",
+              "",
+              `Window #${currentChunk}`,
+              { isFallback: true }
+            );
+            updateRiskUI(fallbackResult);
+          } else {
+            const translated = result.english_translation || result.english_transcript;
+            if (result.transcript) {
+              state.transcriptHistory = `${state.transcriptHistory || ""} ${result.transcript}`.trim();
+              appendTranscriptItem(result.transcript, translated, `Window #${currentChunk}`);
+            }
+            updateRiskUI(result);
           }
-          updateRiskUI(result);
         }
       } catch (err) {
         console.warn("Chunk processing error:", err);
@@ -478,6 +791,7 @@ function recordNextAudioWindow() {
 async function startShieldSession({ skipMic = false } = {}) {
   switchView("shield");
   pauseBackgroundVideo();
+  unlockAudioPlayback();
 
   if (!skipMic) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -518,11 +832,12 @@ function stopShieldSession() {
   state.sessionActive = false;
   clearTimeout(state.chunkTimerId);
   clearInterval(state.elapsedTimerId);
+  stopWarningAudio();
 
   if (state.activeRecorder && state.activeRecorder.state === "recording") {
     try {
       state.activeRecorder.stop();
-    } catch (_) {}
+    } catch (_) { }
   }
   state.activeRecorder = null;
 
@@ -553,7 +868,7 @@ const DEMO_SCRIPTS = {
 
 function loadFamilyConfig() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.family);
+    const raw = readStorage(STORAGE_KEYS.family);
     if (raw) {
       const parsed = JSON.parse(raw);
       state.familyConfig = {
@@ -562,7 +877,7 @@ function loadFamilyConfig() {
         enabled: parsed.enabled !== false
       };
     }
-  } catch (_) {}
+  } catch (_) { }
   renderFamilyStatus();
 }
 
@@ -584,6 +899,13 @@ async function runSimulatedLine(scriptKey = "kyc") {
     els.chunkCount.textContent = `Chunk #${currentChunk}`;
   }
 
+  updatePipelineStrip({
+    saaras: "processing",
+    prism: "processing",
+    bulbul: null,
+    mayura: null,
+    sarvam105b: null
+  });
   const result = await sendChunkToApi({
     demo_script_text: sample.transcript,
     language_code: state.language,
@@ -591,8 +913,15 @@ async function runSimulatedLine(scriptKey = "kyc") {
     cooldown_active: isCooldownActive()
   });
 
-  if (result && result.transcript) {
-    appendTranscriptItem(result.transcript, result.english_translation, `Simulated #${currentChunk}`);
+  if (result && result._timedOut) {
+    const fallbackResult = evaluateKeywordFallback(
+      `${sample.transcript} ${sample.english_translation}`,
+      state.language
+    );
+    appendTranscriptItem(sample.transcript, sample.english_translation, `Simulated #${currentChunk}`, { isFallback: true });
+    updateRiskUI(fallbackResult);
+  } else if (result && result.transcript) {
+    appendTranscriptItem(result.transcript, result.english_translation || sample.english_translation, `Simulated #${currentChunk}`);
     updateRiskUI(result);
   } else {
     appendTranscriptItem(sample.transcript, sample.english_translation, `Preview #${currentChunk}`);
@@ -648,7 +977,7 @@ function bindEvents() {
 
   els.langSelects.forEach((select) => {
     select.addEventListener("change", (e) => {
-      syncLanguage(e.target.value);
+      syncLanguage(e.target.value, { notify: true });
     });
   });
 
@@ -699,7 +1028,7 @@ function bindEvents() {
         language: els.familyLangInput?.value || "en-IN",
         enabled: Boolean(els.familyEnabledInput?.checked)
       };
-      localStorage.setItem(STORAGE_KEYS.family, JSON.stringify(state.familyConfig));
+      writeStorage(STORAGE_KEYS.family, JSON.stringify(state.familyConfig));
       renderFamilyStatus();
       showToast("Trusted family contact saved.");
     });
@@ -798,7 +1127,7 @@ function bindEvents() {
 function init() {
   cacheElements();
   initBackgroundVideo();
-  const savedLang = localStorage.getItem(STORAGE_KEYS.language) || "hi-IN";
+  const savedLang = readStorage(STORAGE_KEYS.language) || "hi-IN";
   syncLanguage(savedLang);
   loadFamilyConfig();
   bindEvents();

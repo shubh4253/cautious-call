@@ -252,7 +252,11 @@ function isCooldownActive() {
 
 function updateCooldownChip() {
   if (!els.cooldownStatus) return;
-  if (!isCooldownActive()) {
+  const active = isCooldownActive();
+  if (els.cooldownChip) {
+    els.cooldownChip.classList.toggle("is-alert", active);
+  }
+  if (!active) {
     els.cooldownStatus.textContent = "15s Cooldown: Ready";
     return;
   }
@@ -279,6 +283,20 @@ function resetSessionUI() {
   }
   if (els.sessionStatusSub) {
     els.sessionStatusSub.textContent = "Capturing 5-second audio windows for Saaras live transcription.";
+  }
+  if (els.listeningOrbIcon) {
+    els.listeningOrbIcon.className = "fa-solid fa-shield-halved";
+  }
+  if (els.alertBanner) {
+    els.alertBanner.hidden = true;
+    els.alertBanner.classList.remove("is-warn");
+  }
+  if (els.warningText) {
+    els.warningText.textContent = DEFAULT_WARNING_TEXT;
+  }
+  if (els.replayWarningBtn) {
+    els.replayWarningBtn.disabled = true;
+    els.replayWarningBtn.classList.remove("is-playing");
   }
 
   if (els.transcriptList) {
@@ -373,6 +391,42 @@ function updateRiskUI(data) {
     els.sessionView.classList.toggle("is-safe", !isCritical && !isWarn);
   }
 
+  if (els.listeningOrbIcon) {
+    els.listeningOrbIcon.className = isCritical
+      ? "fa-solid fa-triangle-exclamation"
+      : isWarn
+        ? "fa-solid fa-circle-exclamation"
+        : "fa-solid fa-shield-halved";
+  }
+
+  if (els.sessionStatusTitle && els.sessionStatusSub) {
+    if (isCritical) {
+      els.sessionStatusTitle.textContent = "CRITICAL SCAM DETECTED";
+      els.sessionStatusSub.textContent = "Do NOT share your OTP, UPI PIN, or transfer money. End the call safely.";
+    } else if (isWarn) {
+      els.sessionStatusTitle.textContent = "Suspicious Patterns Detected";
+      els.sessionStatusSub.textContent = "Stay alert and verify the caller independently before acting.";
+    } else {
+      els.sessionStatusTitle.textContent = "Listening on Speakerphone…";
+      els.sessionStatusSub.textContent = "Capturing 5-second audio windows for Saaras live transcription.";
+    }
+  }
+
+  if (els.alertBanner && els.alertBannerText) {
+    if (isCritical || isWarn) {
+      els.alertBanner.hidden = false;
+      els.alertBanner.classList.toggle("is-warn", isWarn && !isCritical);
+      els.alertBannerText.textContent =
+        data.warning_text ||
+        (isCritical
+          ? "CRITICAL SCAM WARNING: Do NOT share your OTP or UPI PIN!"
+          : "Caution: This call shows signs of pressure or urgency.");
+    } else {
+      els.alertBanner.hidden = true;
+      els.alertBanner.classList.remove("is-warn");
+    }
+  }
+
   if (els.riskScoreValue) els.riskScoreValue.textContent = `${score}%`;
   if (els.riskMeterFill) els.riskMeterFill.style.width = `${score}%`;
   if (els.riskProgressBar) els.riskProgressBar.setAttribute("aria-valuenow", String(score));
@@ -393,11 +447,25 @@ function updateRiskUI(data) {
     } else {
       cues.forEach((cue) => {
         const chip = document.createElement("span");
-        chip.className = "cue-chip";
-        chip.textContent = cue;
+        chip.className = isWarn ? "cue-chip is-warn" : "cue-chip";
+        const icon = document.createElement("i");
+        icon.className = isCritical ? "fa-solid fa-triangle-exclamation" : "fa-solid fa-circle-info";
+        icon.setAttribute("aria-hidden", "true");
+        chip.appendChild(icon);
+        chip.appendChild(document.createTextNode(cue));
         els.cueChips.appendChild(chip);
       });
     }
+  }
+
+  if (data.transcript || score > 0 || isCritical || isWarn) {
+    updatePipelineStrip({
+      saaras: "done",
+      prism: isCritical ? "alert" : isWarn ? "processing" : "done",
+      bulbul: data.warning_audio_base64 || isCritical ? "alert" : null,
+      mayura: data.family_alert_sent ? "done" : isCritical ? "processing" : null,
+      sarvam105b: data.incident_report_1930 || data.report_1930 ? "done" : isCritical ? "processing" : null
+    });
   }
 
   if (data.warning_text && els.warningText) {

@@ -1109,6 +1109,7 @@ async function runSimulatedLine(scriptKey = "kyc") {
     sarvam105b: null
   });
   const result = await sendChunkToApi({
+    text_override: sample.english_translation || sample.transcript,
     demo_script_text: sample.transcript,
     language_code: state.language,
     family_language_code: state.familyConfig.language || "en-IN",

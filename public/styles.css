@@ -739,6 +739,7 @@ select {
   background: rgba(255, 59, 70, 0.18);
   border-color: rgba(255, 59, 70, 0.5);
   color: #ffb8bd;
+  animation: pulseRing 1.4s ease-in-out infinite;
 }
 
 /* 5-Stage Pipeline Strip */

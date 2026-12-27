@@ -98,6 +98,6 @@ cautious-call/
 
 - [x] **Day 1:** Mobile-first 4-view UI, 10-language sync, unified Vercel setup, and live Sarvam Saaras (`saaras:v4`) transcription
 - [x] **Day 2:** Sarvam Prism (`sarvam-prism`) 0–100 risk scoring & cues, Sarvam Bulbul (`bulbul:v3`) 10-language MP3 warnings (`api/_warnings.js`), Red Alert UI, mobile audio unlock/playback, and 15s alert cooldown (`cooldown_active`)
-- [ ] **Day 3 (Upcoming):** Mayura family translation, Sarvam 105B 1930/NCRP incident brief, and live Telegram Bot family alert webhook
+- [X] **Day 3 (Upcoming):** Mayura family translation, Sarvam 105B 1930/NCRP incident brief, and live Telegram Bot family alert webhook
 - [ ] **Day 4 (Upcoming):** `/api/verify-notice` with Sarvam Document AI + Prism for uploaded fake notices/PDFs and full live demo flows
 - [ ] **Day 5 (Upcoming):** Final mobile polish, 10-language end-to-end QA, security audit, and 90-second hackathon demo video

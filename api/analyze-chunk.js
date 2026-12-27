@@ -3,6 +3,38 @@ import { getWarningConfig } from './_warnings.js';
 const SARVAM_STT_URL = 'https://api.sarvam.ai/speech-to-text';
 const SARVAM_PRISM_URL = 'https://api.sarvam.ai/v2/systemone';
 const SARVAM_TTS_URL = 'https://api.sarvam.ai/text-to-speech';
+const MAX_REQUESTS_PER_HOUR = 256;
+const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
+const rateLimitStore = new Map();
+
+function getClientIp(req) {
+  const fwd = req.headers?.['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) {
+    return fwd.split(',')[0].trim();
+  }
+  return req.headers?.['x-real-ip'] || req.socket?.remoteAddress || 'unknown';
+}
+
+function checkRateLimit(req, res) {
+  const ip = getClientIp(req);
+  const now = Date.now();
+  const cutoff = now - RATE_LIMIT_WINDOW_MS;
+  const recent = (rateLimitStore.get(ip) || []).filter((ts) => ts > cutoff);
+
+  if (recent.length >= MAX_REQUESTS_PER_HOUR) {
+    const retryAfterSec = Math.max(1, Math.ceil((recent[0] + RATE_LIMIT_WINDOW_MS - now) / 1000));
+    res.setHeader('Retry-After', String(retryAfterSec));
+    res.setHeader('X-RateLimit-Limit', String(MAX_REQUESTS_PER_HOUR));
+    res.setHeader('X-RateLimit-Remaining', '0');
+    return false;
+  }
+
+  recent.push(now);
+  rateLimitStore.set(ip, recent);
+  res.setHeader('X-RateLimit-Limit', String(MAX_REQUESTS_PER_HOUR));
+  res.setHeader('X-RateLimit-Remaining', String(MAX_REQUESTS_PER_HOUR - recent.length));
+  return true;
+}
 
 function setCorsHeaders(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -185,6 +217,12 @@ export default async function handler(req, res) {
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed. Use POST.' });
+  }
+
+  if (!checkRateLimit(req, res)) {
+    return res.status(429).json({
+      error: 'Too many requests. Please try again later.',
+    });
   }
 
   const apiKey = process.env.SARVAM_API_KEY;

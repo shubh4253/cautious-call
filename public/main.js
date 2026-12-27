@@ -28,12 +28,15 @@ const LOCAL_WARNINGS = {
 
 const STORAGE_KEYS = {
   language: "cautiousCall.language",
-  family: "cautiousCall.familyConfig"
+  family: "cautiousCall.familyConfig",
+  rateLimit: "cautiousCall.requestLog"
 };
 
 const CHUNK_INTERVAL_MS = 5000;
 const COOLDOWN_MS = 15000;
 const API_TIMEOUT_MS = 60000;
+const MAX_REQUESTS_PER_HOUR = 256;
+const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 const DEFAULT_WARNING_TEXT = "A calm native-language alert will play automatically if risk crosses 75%.";
 
 const FALLBACK_KEYWORDS = [
@@ -666,7 +669,39 @@ function playWarningAudio(base64Audio) {
   });
 }
 
+function getRecentApiTimestamps() {
+  const cutoff = Date.now() - RATE_LIMIT_WINDOW_MS;
+  try {
+    const raw = JSON.parse(readStorage(STORAGE_KEYS.rateLimit) || "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((ts) => typeof ts === "number" && ts > cutoff);
+  } catch (_) {
+    return [];
+  }
+}
+
+function consumeApiRateSlot() {
+  const recent = getRecentApiTimestamps();
+  if (recent.length >= MAX_REQUESTS_PER_HOUR) {
+    const oldest = Math.min(...recent);
+    const waitMins = Math.max(1, Math.ceil((oldest + RATE_LIMIT_WINDOW_MS - Date.now()) / 60000));
+    return { allowed: false, waitMins };
+  }
+  recent.push(Date.now());
+  writeStorage(STORAGE_KEYS.rateLimit, JSON.stringify(recent));
+  return { allowed: true };
+}
+
 async function sendChunkToApi(payload) {
+  const slot = consumeApiRateSlot();
+  if (!slot.allowed) {
+    showToast(`Hourly request limit reached. Try again in ~${slot.waitMins} min.`);
+    if (state.sessionActive) {
+      stopShieldSession();
+    }
+    return null;
+  }
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
 

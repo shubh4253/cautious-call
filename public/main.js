@@ -268,6 +268,7 @@ function resetSessionUI() {
   if (els.chunkCount) els.chunkCount.textContent = "Chunk #0";
   if (els.sessionTimer) els.sessionTimer.textContent = "00:00";
   updateCooldownChip();
+  resetPipelineStrip();
 
   if (els.sessionView) {
     els.sessionView.classList.remove("is-critical", "is-warn");
@@ -296,6 +297,35 @@ function resetSessionUI() {
     warning_audio_base64: null,
     incident_report_1930: null,
     family_alert_sent: false
+  });
+}
+
+function updatePipelineStrip(stageStates = {}) {
+  if (!els.pipelineSteps || !els.pipelineSteps.length) return;
+  const validClasses = ["is-active", "is-processing", "is-done", "is-alert"];
+  els.pipelineSteps.forEach((step) => {
+    const key = step.getAttribute("data-stage");
+    step.classList.remove(...validClasses);
+    const nextState = stageStates[key];
+    if (nextState === "active") {
+      step.classList.add("is-active");
+    } else if (nextState === "processing") {
+      step.classList.add("is-processing");
+    } else if (nextState === "done") {
+      step.classList.add("is-done");
+    } else if (nextState === "alert") {
+      step.classList.add("is-alert");
+    }
+  });
+}
+
+function resetPipelineStrip() {
+  updatePipelineStrip({
+    saaras: "active",
+    prism: null,
+    bulbul: null,
+    mayura: null,
+    sarvam105b: null
   });
 }
 

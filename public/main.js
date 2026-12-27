@@ -20,6 +20,7 @@ const STORAGE_KEYS = {
 
 const CHUNK_INTERVAL_MS = 5000;
 const COOLDOWN_MS = 15000;
+const DEFAULT_WARNING_TEXT = "A calm native-language alert will play automatically if risk crosses 75%.";
 
 const state = {
   activeView: "shield",
@@ -32,6 +33,8 @@ const state = {
   sessionActive: false,
   mediaStream: null,
   activeRecorder: null,
+  activeAudio: null,
+  audioUnlocked: false,
   chunkTimerId: null,
   elapsedTimerId: null,
   sessionStartMs: 0,
@@ -42,6 +45,20 @@ const state = {
   selectedNoticeFile: null,
   toastTimerId: null
 };
+
+function readStorage(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (_) {}
+}
 
 const els = {};
 
@@ -65,9 +82,14 @@ function cacheElements() {
   els.sessionLangName = document.getElementById("sessionLangName");
   els.sessionTimer = document.getElementById("sessionTimer");
   els.chunkCount = document.getElementById("chunkCount");
+  els.cooldownChip = document.getElementById("cooldownChip");
   els.cooldownStatus = document.getElementById("cooldownStatus");
+  els.listeningOrbIcon = document.getElementById("listeningOrbIcon");
   els.sessionStatusTitle = document.getElementById("sessionStatusTitle");
   els.sessionStatusSub = document.getElementById("sessionStatusSub");
+  els.pipelineSteps = document.querySelectorAll(".pipe-step[data-stage]");
+  els.alertBanner = document.getElementById("alertBanner");
+  els.alertBannerText = document.getElementById("alertBannerText");
   els.transcriptList = document.getElementById("transcriptList");
   els.transcriptEmpty = document.getElementById("transcriptEmpty");
   els.simulateLineBtn = document.getElementById("simulateLineBtn");

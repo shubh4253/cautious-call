@@ -179,7 +179,7 @@
           <div class="session-hero-bar">
             <div class="orb-status-wrap">
               <div class="listening-orb" id="listeningOrb" aria-hidden="true">
-                <i class="fa-solid fa-shield-halved"></i>
+                <i class="fa-solid fa-shield-halved" id="listeningOrbIcon"></i>
               </div>
               <div>
                 <h2 class="session-status-title" id="sessionStatusTitle">Listening on Speakerphone…</h2>
@@ -253,6 +253,7 @@
               <div class="risk-meter-row">
                 <div class="risk-score-num" id="riskScoreValue">0%</div>
                 <div class="risk-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="riskProgressBar">
+                  <span class="risk-threshold" aria-hidden="true" title="75% critical alert threshold"></span>
                   <div class="risk-bar-fill" id="riskMeterFill" style="width: 0%;"></div>
                 </div>
               </div>
@@ -268,7 +269,7 @@
                     <i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Replay Warning
                   </button>
                 </div>
-                <p id="warningText" class="sub-card-body">A calm native-language alert will play automatically if risk crosses 75%.</p>
+                <p id="warningText" class="sub-card-body" aria-live="assertive">A calm native-language alert will play automatically if risk crosses 75%.</p>
               </div>
 
               <div class="sub-card family-card" id="familyAlertCard">

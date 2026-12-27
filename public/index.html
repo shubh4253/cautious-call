@@ -281,19 +281,31 @@
               <div class="sub-card family-card" id="familyAlertCard">
                 <div class="sub-card-head">
                   <span><i class="fa-brands fa-telegram" aria-hidden="true"></i> Mayura Family Alert</span>
-                  <span class="status-tag" id="familySentTag">Standby</span>
+                  <div class="sub-card-actions">
+                    <span class="status-tag" id="familySentTag">Standby</span>
+                    <button type="button" id="openFamilyModalInSessionBtn" class="mini-btn" aria-label="Configure trusted family contact">
+                      <i class="fa-solid fa-gear" aria-hidden="true"></i> Configure
+                    </button>
+                  </div>
                 </div>
                 <p id="familyCardBody" class="sub-card-body">Notifies your trusted contact in their preferred language on CRITICAL threat.</p>
               </div>
 
-              <div class="sub-card report-card">
+              <div class="sub-card report-card" id="reportCard">
                 <div class="sub-card-head">
                   <span><i class="fa-solid fa-file-shield" aria-hidden="true"></i> Sarvam 105B · 1930 Incident Brief</span>
-                  <button type="button" id="copyReportBtn" class="mini-btn" disabled>
-                    <i class="fa-regular fa-copy" aria-hidden="true"></i> Copy
-                  </button>
+                  <div class="sub-card-actions">
+                    <button type="button" id="generateReportBtn" class="mini-btn" disabled>
+                      <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Generate Full Brief
+                    </button>
+                    <button type="button" id="copyReportBtn" class="mini-btn" disabled>
+                      <i class="fa-regular fa-copy" aria-hidden="true"></i> Copy
+                    </button>
+                  </div>
                 </div>
-                <p id="report1930Text" class="sub-card-body">Structured NCRP/1930 cybercrime summary will appear here on high-risk calls.</p>
+                <p id="reportLocalSummary" class="report-local-summary" hidden></p>
+                <div id="report1930Text" class="sub-card-body report-pre">Structured NCRP/1930 cybercrime summary will appear here on high-risk calls.</div>
+                <span id="reportTimestamp" class="report-meta" hidden></span>
               </div>
             </div>
           </div>

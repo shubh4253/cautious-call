@@ -1680,6 +1680,11 @@ select {
     font-size: clamp(2rem, 5vw, 3.5rem);
   }
 
+  .alert-banner {
+    padding: 8px 12px;
+    font-size: 0.8rem;
+  }
+
   .stats-footer {
     padding-top: 0;
   }

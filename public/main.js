@@ -33,7 +33,71 @@ const STORAGE_KEYS = {
 
 const CHUNK_INTERVAL_MS = 5000;
 const COOLDOWN_MS = 15000;
+const API_TIMEOUT_MS = 60000;
 const DEFAULT_WARNING_TEXT = "A calm native-language alert will play automatically if risk crosses 75%.";
+
+const FALLBACK_KEYWORDS = [
+  {
+    cue: "Authority Impersonation",
+    terms: ["rbi", "cbi", "police", "cyber cell", "bank officer", "customs", "trai", "warrant", "digital arrest", "aadhaar", "kyc", "court", "arrest"]
+  },
+  {
+    cue: "Artificial Urgency",
+    terms: ["urgent", "immediately", "right now", "block", "blocked", "suspend", "freeze", "5 minute", "2 minute", "abhi", "turant", "band ho jayega"]
+  },
+  {
+    cue: "UPI PIN / OTP Ask",
+    terms: ["otp", "upi pin", "pin", "cvv", "password", "verification deposit", "transfer", "anydesk", "teamviewer", "screen share", "daaliye", "bhejo"]
+  }
+];
+
+function randomIntInclusive(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function evaluateKeywordFallback(text, languageCode = state.language) {
+  const normalized = (typeof text === "string" ? text : "").toLowerCase();
+  const matchedCues = [];
+
+  FALLBACK_KEYWORDS.forEach(({ cue, terms }) => {
+    if (terms.some((term) => normalized.includes(term))) {
+      matchedCues.push(cue);
+    }
+  });
+
+  let riskScore;
+  let riskLevel;
+  if (matchedCues.length >= 2) {
+    riskScore = randomIntInclusive(78, 97);
+    riskLevel = "CRITICAL";
+  } else if (matchedCues.length === 1) {
+    riskScore = randomIntInclusive(44, 68);
+    riskLevel = "WARNING";
+  } else {
+    riskScore = randomIntInclusive(5, 19);
+    riskLevel = "SAFE";
+  }
+
+  const warningText =
+    riskLevel === "CRITICAL"
+      ? LOCAL_WARNINGS[languageCode] || LOCAL_WARNINGS["hi-IN"]
+      : riskLevel === "WARNING"
+        ? "Caution: Suspicious pressure keywords detected. Verify independently before sharing anything."
+        : null;
+
+  return {
+    transcript: text || "",
+    english_translation: text || "",
+    risk_score: riskScore,
+    risk_level: riskLevel,
+    cues: matchedCues,
+    warning_text: warningText,
+    warning_audio_base64: null,
+    incident_report_1930: null,
+    family_alert_sent: false,
+    _fallback: true
+  };
+}
 
 const state = {
   activeView: "shield",
@@ -285,6 +349,7 @@ function resetSessionUI() {
   state.chunkCount = 0;
   state.lastAlertAt = 0;
   state.lastWarningAudioBase64 = null;
+  state.transcriptHistory = "";
   stopWarningAudio();
 
   if (els.chunkCount) els.chunkCount.textContent = "Chunk #0";
@@ -365,7 +430,7 @@ function resetPipelineStrip() {
   });
 }
 
-function appendTranscriptItem(transcript, englishTranslation, chunkLabel) {
+function appendTranscriptItem(transcript, englishTranslation, chunkLabel, { isFallback = false } = {}) {
   if (!els.transcriptList || !transcript) return;
   if (els.transcriptEmpty) {
     els.transcriptEmpty.hidden = true;
@@ -376,8 +441,18 @@ function appendTranscriptItem(transcript, englishTranslation, chunkLabel) {
 
   const meta = document.createElement("div");
   meta.className = "transcript-meta";
-  const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  meta.innerHTML = `<span>${chunkLabel}</span><span>${timeStr}</span>`;
+  const labelWrap = document.createElement("span");
+  labelWrap.textContent = chunkLabel;
+  if (isFallback) {
+    const tag = document.createElement("span");
+    tag.className = "transcript-fallback-tag";
+    tag.textContent = "fallback";
+    labelWrap.appendChild(tag);
+  }
+  const timeEl = document.createElement("span");
+  timeEl.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  meta.appendChild(labelWrap);
+  meta.appendChild(timeEl);
 
   const mainText = document.createElement("p");
   mainText.className = "transcript-text";
@@ -587,11 +662,15 @@ function playWarningAudio(base64Audio) {
 }
 
 async function sendChunkToApi(payload) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
   try {
     const response = await fetch("/api/analyze-chunk", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      signal: controller.signal
     });
     if (!response.ok) {
       const errData = await response.json().catch(() => ({}));
@@ -601,8 +680,14 @@ async function sendChunkToApi(payload) {
     }
     return await response.json();
   } catch (err) {
+    if (err && err.name === "AbortError") {
+      showToast("Backend took over 1 minute — running local keyword fallback check.");
+      return { _timedOut: true };
+    }
     showToast("Unable to reach /api/analyze-chunk.");
     return null;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -643,6 +728,13 @@ function recordNextAudioWindow() {
       try {
         const audioBase64 = await blobToBase64(blob);
         const cleanMimeType = (blob.type || mimeType || "audio/webm").split(";")[0].trim().toLowerCase() || "audio/webm";
+        updatePipelineStrip({
+          saaras: "processing",
+          prism: null,
+          bulbul: null,
+          mayura: null,
+          sarvam105b: null
+        });
         const result = await sendChunkToApi({
           audio_base64: audioBase64,
           mime_type: cleanMimeType,
@@ -651,11 +743,26 @@ function recordNextAudioWindow() {
           cooldown_active: isCooldownActive()
         });
         if (result && state.sessionActive) {
-          const translated = result.english_translation || result.english_transcript;
-          if (result.transcript) {
-            appendTranscriptItem(result.transcript, translated, `Window #${currentChunk}`);
+          if (result._timedOut) {
+            const fallbackResult = evaluateKeywordFallback(
+              state.transcriptHistory || "",
+              state.language
+            );
+            appendTranscriptItem(
+              "Audio window timed out after 1 min — scored locally using keyword fallback.",
+              "",
+              `Window #${currentChunk}`,
+              { isFallback: true }
+            );
+            updateRiskUI(fallbackResult);
+          } else {
+            const translated = result.english_translation || result.english_transcript;
+            if (result.transcript) {
+              state.transcriptHistory = `${state.transcriptHistory || ""} ${result.transcript}`.trim();
+              appendTranscriptItem(result.transcript, translated, `Window #${currentChunk}`);
+            }
+            updateRiskUI(result);
           }
-          updateRiskUI(result);
         }
       } catch (err) {
         console.warn("Chunk processing error:", err);
@@ -787,6 +894,13 @@ async function runSimulatedLine(scriptKey = "kyc") {
     els.chunkCount.textContent = `Chunk #${currentChunk}`;
   }
 
+  updatePipelineStrip({
+    saaras: "processing",
+    prism: "processing",
+    bulbul: null,
+    mayura: null,
+    sarvam105b: null
+  });
   const result = await sendChunkToApi({
     demo_script_text: sample.transcript,
     language_code: state.language,
@@ -794,8 +908,15 @@ async function runSimulatedLine(scriptKey = "kyc") {
     cooldown_active: isCooldownActive()
   });
 
-  if (result && result.transcript) {
-    appendTranscriptItem(result.transcript, result.english_translation, `Simulated #${currentChunk}`);
+  if (result && result._timedOut) {
+    const fallbackResult = evaluateKeywordFallback(
+      `${sample.transcript} ${sample.english_translation}`,
+      state.language
+    );
+    appendTranscriptItem(sample.transcript, sample.english_translation, `Simulated #${currentChunk}`, { isFallback: true });
+    updateRiskUI(fallbackResult);
+  } else if (result && result.transcript) {
+    appendTranscriptItem(result.transcript, result.english_translation || sample.english_translation, `Simulated #${currentChunk}`);
     updateRiskUI(result);
   } else {
     appendTranscriptItem(sample.transcript, sample.english_translation, `Preview #${currentChunk}`);

@@ -474,8 +474,9 @@ function appendTranscriptItem(transcript, englishTranslation, chunkLabel, { isFa
 
 function updateRiskUI(data) {
   const score = Math.max(0, Math.min(100, Number(data.risk_score) || 0));
-  const level = data.risk_level || (score >= 75 ? "CRITICAL" : score >= 40 ? "WARNING" : "SAFE");
-  const isCritical = level === "CRITICAL" || score >= 75;
+  const rawLevel = typeof data.risk_level === "string" ? data.risk_level.trim().toUpperCase() : "";
+  const level = rawLevel || (score >= 75 ? "CRITICAL" : score >= 40 ? "WARNING" : "SAFE");
+  const isCritical = level === "CRITICAL" || level === "HIGH" || score >= 75;
   const isWarn = !isCritical && (level === "WARNING" || score >= 40);
 
   if (els.sessionView) {
@@ -628,13 +629,17 @@ function stopWarningAudio() {
   setReplayButtonPlaying(false);
 }
 
+function getAudioDataUri(base64Audio) {
+  if (base64Audio.startsWith("data:")) return base64Audio;
+  const trimmed = base64Audio.trim();
+  const mime = trimmed.startsWith("UklGR") ? "audio/wav" : "audio/mp3";
+  return `data:${mime};base64,${trimmed}`;
+}
+
 function playWarningAudio(base64Audio) {
   if (!base64Audio) return;
   stopWarningAudio();
-  const src = base64Audio.startsWith("data:")
-    ? base64Audio
-    : `data:audio/wav;base64,${base64Audio}`;
-  const audio = new Audio(src);
+  const audio = new Audio(getAudioDataUri(base64Audio));
   state.activeAudio = audio;
   setReplayButtonPlaying(true);
 

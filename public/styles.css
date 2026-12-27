@@ -664,10 +664,11 @@ select {
 }
 
 .session-view.is-critical .listening-orb {
-  background: radial-gradient(circle at 35% 35%, rgba(255, 59, 70, 0.65), rgba(255, 59, 70, 0.18));
+  background: radial-gradient(circle at 35% 35%, rgba(255, 59, 70, 0.72), rgba(255, 59, 70, 0.2));
   border-color: var(--alert-red);
   color: #ffffff;
-  box-shadow: 0 0 24px rgba(255, 59, 70, 0.55);
+  box-shadow: 0 0 28px rgba(255, 59, 70, 0.65);
+  animation: orbCriticalPulse 1.15s ease-in-out infinite;
 }
 
 @keyframes orbPulse {
@@ -677,6 +678,18 @@ select {
   }
   50% {
     transform: scale(1.06);
+  }
+}
+
+@keyframes orbCriticalPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 20px rgba(255, 59, 70, 0.55), 0 0 0 0 rgba(255, 59, 70, 0.48);
+  }
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 34px rgba(255, 59, 70, 0.8), 0 0 0 10px rgba(255, 59, 70, 0);
   }
 }
 
@@ -719,6 +732,13 @@ select {
   border: 1px solid rgba(255, 255, 255, 0.11);
   font-size: 0.78rem;
   color: #dedee4;
+  transition: border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+}
+
+.meta-chip.is-alert {
+  background: rgba(255, 59, 70, 0.18);
+  border-color: rgba(255, 59, 70, 0.5);
+  color: #ffb8bd;
 }
 
 /* 5-Stage Pipeline Strip */
@@ -740,6 +760,7 @@ select {
   font-size: 0.75rem;
   font-weight: 500;
   color: var(--muted);
+  transition: border-color 0.22s ease, background-color 0.22s ease, color 0.22s ease;
 }
 
 .pipe-dot {
@@ -747,16 +768,41 @@ select {
   height: 6px;
   border-radius: 50%;
   background: #55555c;
+  transition: background-color 0.22s ease, box-shadow 0.22s ease;
 }
 
-.pipe-step.is-active {
+.pipe-step.is-active,
+.pipe-step.is-done {
   color: #ffffff;
   border-color: rgba(139, 214, 173, 0.45);
-  background: rgba(139, 214, 173, 0.08);
+  background: rgba(139, 214, 173, 0.09);
 }
 
-.pipe-step.is-active .pipe-dot {
+.pipe-step.is-active .pipe-dot,
+.pipe-step.is-done .pipe-dot {
   background: var(--success);
+}
+
+.pipe-step.is-processing {
+  color: #fff3d6;
+  border-color: rgba(233, 187, 115, 0.55);
+  background: rgba(233, 187, 115, 0.12);
+}
+
+.pipe-step.is-processing .pipe-dot {
+  background: var(--amber);
+  animation: pulseRing 0.9s infinite;
+}
+
+.pipe-step.is-alert {
+  color: #ffd6d9;
+  border-color: rgba(255, 59, 70, 0.65);
+  background: rgba(255, 59, 70, 0.18);
+}
+
+.pipe-step.is-alert .pipe-dot {
+  background: var(--alert-red);
+  box-shadow: 0 0 8px rgba(255, 59, 70, 0.8);
 }
 
 /* 2-Column Session Grid */
@@ -839,6 +885,12 @@ select {
   cursor: not-allowed;
 }
 
+.mini-btn.is-playing {
+  border-color: rgba(255, 59, 70, 0.65);
+  background: rgba(255, 59, 70, 0.2);
+  color: #ffffff;
+}
+
 /* Transcript Panel */
 .transcript-list {
   flex: 1;
@@ -891,10 +943,31 @@ select {
   color: #b4b4be;
 }
 
+.transcript-fallback-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  background: rgba(233, 187, 115, 0.16);
+  color: var(--amber);
+}
+
 /* Risk Panel */
+.session-view.is-warn .risk-panel {
+  background: linear-gradient(160deg, rgba(233, 187, 115, 0.14), rgba(17, 17, 18, 0.9));
+  border-color: rgba(233, 187, 115, 0.45);
+}
+
 .session-view.is-critical .risk-panel {
-  background: linear-gradient(160deg, rgba(255, 59, 70, 0.2), rgba(17, 17, 18, 0.92));
-  border-color: rgba(255, 59, 70, 0.55);
+  background: linear-gradient(160deg, rgba(255, 59, 70, 0.24), rgba(17, 17, 18, 0.92));
+  border-color: rgba(255, 59, 70, 0.65);
+  box-shadow: inset 0 0 36px rgba(255, 59, 70, 0.12);
+}
+
+.session-view.is-critical .bulbul-card {
+  border-color: rgba(255, 59, 70, 0.42);
+  background: rgba(255, 59, 70, 0.1);
 }
 
 .risk-level-badge {
@@ -933,6 +1006,7 @@ select {
 }
 
 .risk-bar-track {
+  position: relative;
   flex: 1;
   height: 10px;
   border-radius: 999px;
@@ -940,11 +1014,22 @@ select {
   overflow: hidden;
 }
 
+.risk-threshold {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 75%;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+  z-index: 2;
+}
+
 .risk-bar-fill {
   height: 100%;
   border-radius: 999px;
   background: var(--success);
-  transition: width 0.3s ease, background-color 0.3s ease;
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease;
 }
 
 .session-view.is-warn .risk-bar-fill {
@@ -962,12 +1047,22 @@ select {
 }
 
 .cue-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 0.74rem;
+  font-weight: 500;
   padding: 4px 10px;
   border-radius: 999px;
   background: rgba(255, 59, 70, 0.18);
-  border: 1px solid rgba(255, 59, 70, 0.4);
+  border: 1px solid rgba(255, 59, 70, 0.45);
   color: #ffd3d6;
+}
+
+.cue-chip.is-warn {
+  background: rgba(233, 187, 115, 0.16);
+  border-color: rgba(233, 187, 115, 0.45);
+  color: #ffe3b0;
 }
 
 .cue-chip.is-muted {

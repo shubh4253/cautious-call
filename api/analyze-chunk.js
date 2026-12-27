@@ -1,4 +1,5 @@
 import { getWarningConfig } from './_warnings.js';
+import { sendFamilyTelegramAlert } from './_alerts.js';
 
 const SARVAM_STT_URL = 'https://api.sarvam.ai/speech-to-text';
 const SARVAM_PRISM_URL = 'https://api.sarvam.ai/v2/systemone';
@@ -228,11 +229,41 @@ export default async function handler(req, res) {
     });
 
     let warning_audio_base64 = null;
+    let family_alert_sent = false;
+    let report_1930 = null;
+
     if (risk_level === 'HIGH' && cooldown_active !== true) {
-      warning_audio_base64 = await generateWarningAudio({
-        languageCode: language_code,
-        apiKey,
+      const [audioResult, alertResult] = await Promise.all([
+        generateWarningAudio({
+          languageCode: language_code,
+          apiKey,
+        }),
+        sendFamilyTelegramAlert({
+          riskScore: risk_score,
+          cues,
+          englishTranscript: english_transcript,
+          languageCode: language_code,
+        }),
+      ]);
+
+      warning_audio_base64 = audioResult;
+      family_alert_sent = alertResult;
+
+      const timestamp_ist = new Date().toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        dateStyle: 'medium',
+        timeStyle: 'short',
       });
+
+      report_1930 = {
+        helpline: '1930',
+        portal: 'https://cybercrime.gov.in',
+        scam_type: cues[0] || 'Suspected Phone Fraud',
+        detected_cues: cues,
+        risk_score,
+        timestamp_ist,
+        summary_en: `High-risk scam call (${risk_score}/100) detected with cues: ${cues.join(', ') || 'Suspicious coercion'}.`,
+      };
     }
 
     return res.status(200).json({
@@ -242,8 +273,8 @@ export default async function handler(req, res) {
       risk_level,
       cues,
       warning_audio_base64,
-      family_alert_sent: false,
-      report_1930: null,
+      family_alert_sent,
+      report_1930,
     });
   } catch (err) {
     return res.status(err.status || 500).json({

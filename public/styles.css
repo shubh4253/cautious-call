@@ -739,6 +739,7 @@ select {
   background: rgba(255, 59, 70, 0.18);
   border-color: rgba(255, 59, 70, 0.5);
   color: #ffb8bd;
+  animation: pulseRing 1.4s ease-in-out infinite;
 }
 
 /* 5-Stage Pipeline Strip */
@@ -1130,10 +1131,17 @@ select {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   font-size: 0.78rem;
   font-weight: 600;
   color: #e6e6ec;
+}
+
+.sub-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .sub-card-body {
@@ -1141,6 +1149,44 @@ select {
   font-size: 0.8rem;
   line-height: 1.45;
   color: #b4b4be;
+}
+
+.family-card.is-sent {
+  border-color: rgba(139, 214, 173, 0.55);
+  background: rgba(139, 214, 173, 0.1);
+}
+
+.status-tag.is-sent {
+  background: rgba(139, 214, 173, 0.2);
+  color: var(--success);
+}
+
+.report-card.is-ready {
+  border-color: rgba(233, 187, 115, 0.48);
+  background: rgba(233, 187, 115, 0.06);
+}
+
+.report-local-summary {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 59, 70, 0.14);
+  border: 1px solid rgba(255, 59, 70, 0.35);
+  font-size: 0.79rem;
+  line-height: 1.42;
+  color: #ffe2e4;
+}
+
+.report-pre {
+  white-space: pre-wrap;
+  max-height: 140px;
+  overflow-y: auto;
+  word-break: break-word;
+}
+
+.report-meta {
+  font-size: 0.69rem;
+  color: var(--muted);
 }
 
 .status-tag,

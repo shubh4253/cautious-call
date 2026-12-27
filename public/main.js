@@ -268,6 +268,7 @@ function resetSessionUI() {
   state.chunkCount = 0;
   state.lastAlertAt = 0;
   state.lastWarningAudioBase64 = null;
+  stopWarningAudio();
 
   if (els.chunkCount) els.chunkCount.textContent = "Chunk #0";
   if (els.sessionTimer) els.sessionTimer.textContent = "00:00";
@@ -497,10 +498,73 @@ function updateRiskUI(data) {
   }
 }
 
+function unlockAudioPlayback() {
+  if (state.audioUnlocked) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      const ctx = new AudioCtx();
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+      const buffer = ctx.createBuffer(1, 1, 22050);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(0);
+    }
+    state.audioUnlocked = true;
+  } catch (_) {}
+}
+
+function setReplayButtonPlaying(isPlaying) {
+  if (!els.replayWarningBtn) return;
+  els.replayWarningBtn.classList.toggle("is-playing", isPlaying);
+  els.replayWarningBtn.innerHTML = isPlaying
+    ? '<i class="fa-solid fa-volume-high fa-fade" aria-hidden="true"></i> Playing…'
+    : '<i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Replay Warning';
+}
+
+function stopWarningAudio() {
+  if (state.activeAudio) {
+    try {
+      state.activeAudio.pause();
+      state.activeAudio.currentTime = 0;
+    } catch (_) {}
+    state.activeAudio = null;
+  }
+  setReplayButtonPlaying(false);
+}
+
 function playWarningAudio(base64Audio) {
   if (!base64Audio) return;
-  const audio = new Audio(`data:audio/wav;base64,${base64Audio}`);
+  stopWarningAudio();
+  const src = base64Audio.startsWith("data:")
+    ? base64Audio
+    : `data:audio/wav;base64,${base64Audio}`;
+  const audio = new Audio(src);
+  state.activeAudio = audio;
+  setReplayButtonPlaying(true);
+
+  audio.addEventListener("ended", () => {
+    if (state.activeAudio === audio) {
+      state.activeAudio = null;
+      setReplayButtonPlaying(false);
+    }
+  });
+  audio.addEventListener("error", () => {
+    if (state.activeAudio === audio) {
+      state.activeAudio = null;
+      setReplayButtonPlaying(false);
+    }
+  });
+
   audio.play().catch((err) => {
+    setReplayButtonPlaying(false);
+    if (state.activeAudio === audio) {
+      state.activeAudio = null;
+    }
+    showToast('Spoken alert ready — tap "Replay Warning" to play it aloud.');
     console.warn("Audio playback blocked:", err.message);
   });
 }
@@ -598,6 +662,7 @@ function recordNextAudioWindow() {
 async function startShieldSession({ skipMic = false } = {}) {
   switchView("shield");
   pauseBackgroundVideo();
+  unlockAudioPlayback();
 
   if (!skipMic) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -638,6 +703,7 @@ function stopShieldSession() {
   state.sessionActive = false;
   clearTimeout(state.chunkTimerId);
   clearInterval(state.elapsedTimerId);
+  stopWarningAudio();
 
   if (state.activeRecorder && state.activeRecorder.state === "recording") {
     try {

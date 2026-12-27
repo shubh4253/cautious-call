@@ -13,6 +13,19 @@ const LANGUAGES = {
   "od-IN": "Odia (od-IN)"
 };
 
+const LOCAL_WARNINGS = {
+  "hi-IN": "सावधान! यह एक संदिग्ध स्कैम कॉल है। कृपया अपना OTP या UPI PIN बिल्कुल साझा न करें।",
+  "mr-IN": "सावधान! हा संशयास्पद स्कॅम कॉल आहे. कृपया तुमचा OTP किंवा UPI PIN कोणाशीही शेअर करू नका.",
+  "ta-IN": "எச்சரிக்கை! இது சந்தேகத்திற்கிடமான மோசடி அழைப்பு. உங்கள் OTP அல்லது UPI PIN-ஐ பகிர வேண்டாம்.",
+  "te-IN": "జాగ్రత్త! ఇది అనుమానాస్పద స్కామ్ కాల్. దయచేసి మీ OTP లేదా UPI PIN ఎవరికీ చెప్పకండి.",
+  "kn-IN": "ಎಚ್ಚರಿಕೆ! ಇದು ಅನುಮಾನಾಸ್ಪದ ಸ್ಕ್ಯಾಮ್ ಕರೆ. ದಯವಿಟ್ಟು ನಿಮ್ಮ OTP ಅಥವಾ UPI PIN ಹಂಚಿಕೊಳ್ಳಬೇಡಿ.",
+  "ml-IN": "ജാഗ്രത! ഇത് സംശയാസ്പദമായ തട്ടിപ്പ് കോളാണ്. ദയവായി OTP അല്ലെങ്കിൽ UPI PIN പങ്കുവെക്കരുത്.",
+  "bn-IN": "সতর্ক থাকুন! এটি একটি সন্দেহজনক স্ক্যাম কল। দয়া করে আপনার OTP বা UPI PIN শেয়ার করবেন না।",
+  "gu-IN": "સાવધાન! આ શંકાસ્પદ સ્કેમ કૉલ છે. કૃપા કરીને તમારો OTP અથવા UPI PIN શેર કરશો નહીં.",
+  "pa-IN": "ਸਾਵਧਾਨ! ਇਹ ਸ਼ੱਕੀ ਸਕੈਮ ਕਾਲ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਆਪਣਾ OTP ਜਾਂ UPI PIN ਸਾਂਝਾ ਨਾ ਕਰੋ।",
+  "od-IN": "ସତର୍କ ରୁହନ୍ତୁ! ଏହା ଏକ ସନ୍ଦେହଜନକ ସ୍କାମ କଲ୍। ଦୟାକରି ଆପଣଙ୍କର OTP କିମ୍ବା UPI PIN ଦିଅନ୍ତୁ ନାହିଁ।"
+};
+
 const STORAGE_KEYS = {
   language: "cautiousCall.language",
   family: "cautiousCall.familyConfig"
@@ -57,7 +70,7 @@ function readStorage(key) {
 function writeStorage(key, value) {
   try {
     localStorage.setItem(key, value);
-  } catch (_) {}
+  } catch (_) { }
 }
 
 const els = {};
@@ -144,15 +157,19 @@ function showToast(message, durationMs = 3400) {
   }, durationMs);
 }
 
-function syncLanguage(code) {
+function syncLanguage(code, { notify = false } = {}) {
   const nextCode = LANGUAGES[code] ? code : "hi-IN";
+  const changed = state.language !== nextCode;
   state.language = nextCode;
-  localStorage.setItem(STORAGE_KEYS.language, nextCode);
+  writeStorage(STORAGE_KEYS.language, nextCode);
   els.langSelects.forEach((select) => {
     select.value = nextCode;
   });
   if (els.sessionLangName) {
     els.sessionLangName.textContent = LANGUAGES[nextCode];
+  }
+  if (notify && changed && state.sessionActive) {
+    showToast(`Warning language switched to ${LANGUAGES[nextCode]}.`);
   }
 }
 
@@ -217,7 +234,7 @@ function pauseBackgroundVideo() {
 function resumeBackgroundVideo() {
   if (!els.bgVideo) return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  els.bgVideo.play().catch(() => {});
+  els.bgVideo.play().catch(() => { });
 }
 
 function formatDuration(ms) {
@@ -505,7 +522,7 @@ function unlockAudioPlayback() {
     if (AudioCtx) {
       const ctx = new AudioCtx();
       if (ctx.state === "suspended") {
-        ctx.resume().catch(() => {});
+        ctx.resume().catch(() => { });
       }
       const buffer = ctx.createBuffer(1, 1, 22050);
       const source = ctx.createBufferSource();
@@ -514,7 +531,7 @@ function unlockAudioPlayback() {
       source.start(0);
     }
     state.audioUnlocked = true;
-  } catch (_) {}
+  } catch (_) { }
 }
 
 function setReplayButtonPlaying(isPlaying) {
@@ -530,7 +547,7 @@ function stopWarningAudio() {
     try {
       state.activeAudio.pause();
       state.activeAudio.currentTime = 0;
-    } catch (_) {}
+    } catch (_) { }
     state.activeAudio = null;
   }
   setReplayButtonPlaying(false);
@@ -708,7 +725,7 @@ function stopShieldSession() {
   if (state.activeRecorder && state.activeRecorder.state === "recording") {
     try {
       state.activeRecorder.stop();
-    } catch (_) {}
+    } catch (_) { }
   }
   state.activeRecorder = null;
 
@@ -739,7 +756,7 @@ const DEMO_SCRIPTS = {
 
 function loadFamilyConfig() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.family);
+    const raw = readStorage(STORAGE_KEYS.family);
     if (raw) {
       const parsed = JSON.parse(raw);
       state.familyConfig = {
@@ -748,7 +765,7 @@ function loadFamilyConfig() {
         enabled: parsed.enabled !== false
       };
     }
-  } catch (_) {}
+  } catch (_) { }
   renderFamilyStatus();
 }
 
@@ -834,7 +851,7 @@ function bindEvents() {
 
   els.langSelects.forEach((select) => {
     select.addEventListener("change", (e) => {
-      syncLanguage(e.target.value);
+      syncLanguage(e.target.value, { notify: true });
     });
   });
 
@@ -885,7 +902,7 @@ function bindEvents() {
         language: els.familyLangInput?.value || "en-IN",
         enabled: Boolean(els.familyEnabledInput?.checked)
       };
-      localStorage.setItem(STORAGE_KEYS.family, JSON.stringify(state.familyConfig));
+      writeStorage(STORAGE_KEYS.family, JSON.stringify(state.familyConfig));
       renderFamilyStatus();
       showToast("Trusted family contact saved.");
     });
@@ -984,7 +1001,7 @@ function bindEvents() {
 function init() {
   cacheElements();
   initBackgroundVideo();
-  const savedLang = localStorage.getItem(STORAGE_KEYS.language) || "hi-IN";
+  const savedLang = readStorage(STORAGE_KEYS.language) || "hi-IN";
   syncLanguage(savedLang);
   loadFamilyConfig();
   bindEvents();

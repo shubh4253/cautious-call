@@ -1212,6 +1212,114 @@ function clearNoticeFile() {
   resetVerifyPanel();
 }
 
+function clearScanStepTimers() {
+  state.scanStepTimerIds.forEach((id) => clearTimeout(id));
+  state.scanStepTimerIds = [];
+}
+
+function setScanStepStates(ocr, score, translate) {
+  const apply = (el, mode) => {
+    if (!el) return;
+    el.classList.remove("is-active", "is-done");
+    if (mode === "active" || mode === "done") el.classList.add(`is-${mode}`);
+  };
+  apply(els.scanStepOcr, ocr);
+  apply(els.scanStepScore, score);
+  apply(els.scanStepTranslate, translate);
+}
+
+function startVerifyScanning(labelText = "Scanning document with Sarvam Document AI & 105B…") {
+  clearScanStepTimers();
+  state.isScanningNotice = true;
+  if (els.verifyResultPanel) {
+    els.verifyResultPanel.classList.remove("is-critical", "is-warn", "is-safe");
+  }
+  if (els.verifyDefaultState) els.verifyDefaultState.hidden = true;
+  if (els.verifyResultState) els.verifyResultState.hidden = true;
+  if (els.verifyScanningState) els.verifyScanningState.hidden = false;
+  if (els.verifyScanningLabel) els.verifyScanningLabel.textContent = labelText;
+  if (els.checkNoticeBtn) {
+    els.checkNoticeBtn.disabled = true;
+    els.checkNoticeBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Scanning notice…';
+  }
+  setScanStepStates("active", null, null);
+  state.scanStepTimerIds.push(
+    setTimeout(() => setScanStepStates("done", "active", null), 2200),
+    setTimeout(() => setScanStepStates("done", "done", "active"), 5200)
+  );
+}
+
+function stopVerifyScanning() {
+  clearScanStepTimers();
+  state.isScanningNotice = false;
+  if (els.verifyScanningState) els.verifyScanningState.hidden = true;
+  if (els.checkNoticeBtn) {
+    els.checkNoticeBtn.disabled = false;
+    els.checkNoticeBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass-chart" aria-hidden="true"></i> Check this notice';
+  }
+}
+
+function getNoticeMimeType(file) {
+  const raw = String(file?.type || "").toLowerCase().trim();
+  if (["application/pdf", "image/png", "image/jpeg", "image/jpg"].includes(raw)) return raw;
+  const name = String(file?.name || "").toLowerCase();
+  if (name.endsWith(".pdf")) return "application/pdf";
+  if (name.endsWith(".png")) return "image/png";
+  if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
+  return "application/pdf";
+}
+
+async function scanNoticeWithApi(file) {
+  if (!file || state.isScanningNotice) return;
+  unlockAudioPlayback();
+  startVerifyScanning("Uploading to Sarvam Document AI & analyzing with 105B…");
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), SCAN_TIMEOUT_MS);
+
+  try {
+    const fileBase64 = await blobToBase64(file);
+    const response = await fetch("/api/scan-notice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        file_base64: fileBase64,
+        filename: file.name || "notice.pdf",
+        mime_type: getNoticeMimeType(file),
+        language_code: state.language
+      }),
+      signal: controller.signal
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const msg = data?.error?.message || data?.error || `Scan API returned ${response.status}`;
+      throw new Error(msg);
+    }
+
+    stopVerifyScanning();
+    state.lastNoticeResult = data;
+    if (els.verifyResultState) els.verifyResultState.hidden = false;
+    if (els.verifyVerdictText) {
+      els.verifyVerdictText.textContent = data.verdict_local || data.verdict_en || "Notice scan completed.";
+    }
+    if (els.verifyExtractedSnippet) {
+      els.verifyExtractedSnippet.textContent = data.extracted_text || "No text snippet returned.";
+    }
+    showToast("Notice scan complete.");
+  } catch (err) {
+    stopVerifyScanning();
+    resetVerifyPanel();
+    if (err && err.name === "AbortError") {
+      showToast("Document AI scan timed out — try a smaller screenshot or try a sample notice.");
+    } else {
+      showToast(`Notice scan failed: ${err?.message || "Unable to reach /api/scan-notice."}`);
+    }
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 async function copyText(text, label) {
   if (!text) return;
   try {
@@ -1356,7 +1464,7 @@ function bindEvents() {
         showToast("Select a notice image/PDF or choose a sample notice first.");
         return;
       }
-      showToast("Notice queued — Document AI endpoint will be wired on Day 4.");
+      scanNoticeWithApi(state.selectedNoticeFile);
     });
   }
 

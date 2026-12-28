@@ -1151,7 +1151,20 @@ function revokeNoticeThumb() {
   }
 }
 
+function stopNoticeSpeech() {
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch (_) { }
+  }
+  if (els.speakNoticeVerdictBtn) {
+    els.speakNoticeVerdictBtn.classList.remove("is-playing");
+    els.speakNoticeVerdictBtn.innerHTML = '<i class="fa-solid fa-volume-high" aria-hidden="true"></i> Speak Warning Aloud';
+  }
+}
+
 function resetVerifyPanel() {
+  stopNoticeSpeech();
   state.lastNoticeResult = null;
   if (els.verifyResultPanel) {
     els.verifyResultPanel.classList.remove("is-critical", "is-warn", "is-safe");
@@ -1159,6 +1172,192 @@ function resetVerifyPanel() {
   if (els.verifyScanningState) els.verifyScanningState.hidden = true;
   if (els.verifyResultState) els.verifyResultState.hidden = true;
   if (els.verifyDefaultState) els.verifyDefaultState.hidden = false;
+  if (els.verifyRedFlags) els.verifyRedFlags.innerHTML = "";
+  if (els.verifyVerdictLocal) {
+    els.verifyVerdictLocal.hidden = true;
+    els.verifyVerdictLocal.textContent = "";
+  }
+  if (els.verifyRecommendedAction) {
+    els.verifyRecommendedAction.hidden = true;
+    els.verifyRecommendedAction.textContent = "";
+  }
+  if (els.verifyMeta) {
+    els.verifyMeta.hidden = true;
+    els.verifyMeta.textContent = "";
+  }
+}
+
+function renderNoticeVerdict(data) {
+  if (!data) return;
+  state.lastNoticeResult = data;
+
+  const score = Math.max(0, Math.min(100, Number(data.risk_score) || 0));
+  const rawLevel = typeof data.risk_level === "string" ? data.risk_level.trim().toUpperCase() : "";
+  const level = rawLevel || (score >= 70 ? "HIGH" : score >= 40 ? "WARNING" : "SAFE");
+  const isCritical = level === "HIGH" || level === "CRITICAL" || score >= 70;
+  const isWarn = !isCritical && (level === "WARNING" || score >= 40);
+
+  if (els.verifyDefaultState) els.verifyDefaultState.hidden = true;
+  if (els.verifyScanningState) els.verifyScanningState.hidden = true;
+  if (els.verifyResultState) els.verifyResultState.hidden = false;
+
+  if (els.verifyResultPanel) {
+    els.verifyResultPanel.classList.toggle("is-critical", isCritical);
+    els.verifyResultPanel.classList.toggle("is-warn", isWarn);
+    els.verifyResultPanel.classList.toggle("is-safe", !isCritical && !isWarn);
+  }
+
+  if (els.verifyDocType) {
+    els.verifyDocType.textContent = data.document_type || "Suspicious Notice";
+  }
+
+  if (els.verifyRiskBadge) {
+    els.verifyRiskBadge.textContent = level;
+    els.verifyRiskBadge.className = `risk-level-badge ${isCritical ? "is-critical" : isWarn ? "is-warn" : "is-safe"}`;
+  }
+
+  if (els.verifyRiskScore) els.verifyRiskScore.textContent = `${score}%`;
+  if (els.verifyRiskMeterFill) els.verifyRiskMeterFill.style.width = `${score}%`;
+  if (els.verifyRiskProgressBar) els.verifyRiskProgressBar.setAttribute("aria-valuenow", String(score));
+
+  if (els.verifyRedFlags) {
+    els.verifyRedFlags.innerHTML = "";
+    const flags = Array.isArray(data.red_flags) && data.red_flags.length
+      ? data.red_flags
+      : Array.isArray(data.cues)
+        ? data.cues
+        : [];
+    if (flags.length === 0) {
+      const chip = document.createElement("span");
+      chip.className = "cue-chip is-muted";
+      chip.textContent = "No strong scam indicators flagged";
+      els.verifyRedFlags.appendChild(chip);
+    } else {
+      flags.forEach((flag) => {
+        const chip = document.createElement("span");
+        chip.className = isWarn ? "cue-chip is-warn" : isCritical ? "cue-chip" : "cue-chip is-muted";
+        const icon = document.createElement("i");
+        icon.className = isCritical ? "fa-solid fa-triangle-exclamation" : "fa-solid fa-circle-info";
+        icon.setAttribute("aria-hidden", "true");
+        chip.appendChild(icon);
+        chip.appendChild(document.createTextNode(String(flag)));
+        els.verifyRedFlags.appendChild(chip);
+      });
+    }
+  }
+
+  const localText = typeof data.verdict_local === "string" ? data.verdict_local.trim() : "";
+  const englishText = typeof data.verdict_en === "string" ? data.verdict_en.trim() : "";
+  if (els.verifyVerdictLocal) {
+    if (localText && localText !== englishText) {
+      els.verifyVerdictLocal.hidden = false;
+      els.verifyVerdictLocal.textContent = localText;
+    } else {
+      els.verifyVerdictLocal.hidden = true;
+      els.verifyVerdictLocal.textContent = "";
+    }
+  }
+
+  if (els.verifyVerdictText) {
+    els.verifyVerdictText.textContent = englishText || localText || "Notice scan completed.";
+  }
+
+  if (els.verifyRecommendedAction) {
+    const action = typeof data.recommended_action === "string" ? data.recommended_action.trim() : "";
+    if (action) {
+      els.verifyRecommendedAction.hidden = false;
+      els.verifyRecommendedAction.textContent = `Next step: ${action}`;
+    } else {
+      els.verifyRecommendedAction.hidden = true;
+      els.verifyRecommendedAction.textContent = "";
+    }
+  }
+
+  if (els.verifyExtractedSnippet) {
+    els.verifyExtractedSnippet.textContent = data.extracted_text || "No readable text snippet returned.";
+  }
+
+  if (els.verifyMeta) {
+    const parts = [];
+    if (data.job_id) parts.push(`Job ${data.job_id}`);
+    if (data.language_code) parts.push(LANGUAGES[data.language_code] || data.language_code);
+    if (data._sample) parts.push("Sample preview");
+    if (parts.length) {
+      els.verifyMeta.hidden = false;
+      els.verifyMeta.textContent = parts.join(" · ");
+    } else {
+      els.verifyMeta.hidden = true;
+      els.verifyMeta.textContent = "";
+    }
+  }
+}
+
+function buildNoticeEvidenceText(data) {
+  if (!data) return "";
+  const lines = [
+    "LIVE SCAM-CALL SHIELD — NOTICE EVIDENCE FOR 1930 / NCRP",
+    `Document Type: ${data.document_type || "Suspicious Notice"}`,
+    `Risk Score: ${Math.max(0, Math.min(100, Number(data.risk_score) || 0))}/100 (${data.risk_level || "UNKNOWN"})`
+  ];
+  const flags = Array.isArray(data.red_flags) ? data.red_flags : Array.isArray(data.cues) ? data.cues : [];
+  if (flags.length) {
+    lines.push(`Red Flags: ${flags.join(", ")}`);
+  }
+  if (data.verdict_en) lines.push(`Verdict: ${data.verdict_en}`);
+  if (data.recommended_action) lines.push(`Recommended Action: ${data.recommended_action}`);
+  if (data.extracted_text) lines.push(`Extracted Text:\n${data.extracted_text}`);
+  if (data.job_id) lines.push(`Document AI Job ID: ${data.job_id}`);
+  lines.push("Report: Call 1930 · https://cybercrime.gov.in");
+  return lines.join("\n");
+}
+
+function speakNoticeVerdict() {
+  const data = state.lastNoticeResult;
+  if (!data) {
+    showToast("Scan a notice first to hear the spoken verdict.");
+    return;
+  }
+
+  if (data.warning_audio_base64) {
+    playWarningAudio(data.warning_audio_base64);
+    return;
+  }
+
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    showToast("Spoken playback is not supported in this browser.");
+    return;
+  }
+
+  if (els.speakNoticeVerdictBtn?.classList.contains("is-playing")) {
+    stopNoticeSpeech();
+    return;
+  }
+
+  const textToSpeak = data.verdict_local || data.verdict_en || LOCAL_WARNINGS[state.language] || "";
+  if (!textToSpeak) return;
+
+  stopNoticeSpeech();
+  const utterance = new SpeechSynthesisUtterance(textToSpeak);
+  utterance.lang = data.language_code || state.language || "en-IN";
+  utterance.rate = 0.96;
+
+  if (els.speakNoticeVerdictBtn) {
+    els.speakNoticeVerdictBtn.classList.add("is-playing");
+    els.speakNoticeVerdictBtn.innerHTML = '<i class="fa-solid fa-stop" aria-hidden="true"></i> Stop Warning';
+  }
+
+  utterance.onend = () => stopNoticeSpeech();
+  utterance.onerror = () => {
+    stopNoticeSpeech();
+    showToast("Could not play spoken verdict on this device.");
+  };
+
+  try {
+    window.speechSynthesis.speak(utterance);
+  } catch (_) {
+    stopNoticeSpeech();
+    showToast("Could not play spoken verdict on this device.");
+  }
 }
 
 function setNoticeFile(file) {
@@ -1298,14 +1497,7 @@ async function scanNoticeWithApi(file) {
     }
 
     stopVerifyScanning();
-    state.lastNoticeResult = data;
-    if (els.verifyResultState) els.verifyResultState.hidden = false;
-    if (els.verifyVerdictText) {
-      els.verifyVerdictText.textContent = data.verdict_local || data.verdict_en || "Notice scan completed.";
-    }
-    if (els.verifyExtractedSnippet) {
-      els.verifyExtractedSnippet.textContent = data.extracted_text || "No text snippet returned.";
-    }
+    renderNoticeVerdict(data);
     showToast("Notice scan complete.");
   } catch (err) {
     stopVerifyScanning();
@@ -1487,6 +1679,28 @@ function bindEvents() {
       }
     });
   });
+
+  if (els.speakNoticeVerdictBtn) {
+    els.speakNoticeVerdictBtn.addEventListener("click", speakNoticeVerdict);
+  }
+
+  if (els.copyNoticeEvidenceBtn) {
+    els.copyNoticeEvidenceBtn.addEventListener("click", () => {
+      const evidence = buildNoticeEvidenceText(state.lastNoticeResult);
+      if (!evidence) {
+        showToast("Scan a notice first to copy 1930 evidence.");
+        return;
+      }
+      copyText(evidence, "Notice 1930 evidence");
+    });
+  }
+
+  if (els.resetVerifyBtn) {
+    els.resetVerifyBtn.addEventListener("click", () => {
+      clearNoticeFile();
+      showToast("Ready for the next notice.");
+    });
+  }
 
   if (els.copyReportBtn) {
     els.copyReportBtn.addEventListener("click", () => copyText(state.lastReport1930, "1930 incident brief"));

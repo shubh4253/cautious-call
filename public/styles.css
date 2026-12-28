@@ -1763,10 +1763,12 @@ select {
   justify-content: space-between;
   gap: 12px;
   cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
 }
 
 .demo-option:hover {
   background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.24);
 }
 
 .demo-option strong {
@@ -1776,8 +1778,16 @@ select {
 }
 
 .demo-option span {
+  display: block;
   font-size: 0.78rem;
   color: var(--muted);
+}
+
+.demo-expect {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.71rem;
+  color: #b4b4c0;
 }
 
 .demo-tag {
@@ -1871,6 +1881,16 @@ select {
 
   .pipeline-strip {
     grid-template-columns: 1fr;
+  }
+
+  .verdict-actions .ghost-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .sample-btn-row .ghost-btn {
+    width: 100%;
+    justify-content: center;
   }
 }
 

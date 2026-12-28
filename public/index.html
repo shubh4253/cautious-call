@@ -598,27 +598,30 @@
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
-      <p class="dialog-sub">Test the live Shield session UI immediately with realistic call scripts.</p>
+      <p class="dialog-sub">Test the live Shield session UI immediately with realistic call scripts (scams flip Red, safe calls stay Green).</p>
 
       <div class="demo-list">
         <button type="button" class="demo-option" data-demo="kyc">
           <div>
             <strong>1. Fake Bank KYC Scam</strong>
             <span>"Sir, aapka Bank KYC block ho gaya hai. 5 minute mein UPI PIN daaliye."</span>
+            <small class="demo-expect">Triggers Red Alert · Bulbul warning · 1930 brief</small>
           </div>
-          <span class="demo-tag is-red">Scam</span>
+          <span class="demo-tag is-red">Critical</span>
         </button>
         <button type="button" class="demo-option" data-demo="arrest">
           <div>
             <strong>2. Digital Arrest Threat</strong>
             <span>"This is CBI Cyber Cell. A parcel with illegal items is in your Aadhaar name. Stay on video."</span>
+            <small class="demo-expect">Triggers Red Alert · Authority + Urgency cues</small>
           </div>
-          <span class="demo-tag is-red">Scam</span>
+          <span class="demo-tag is-red">Critical</span>
         </button>
         <button type="button" class="demo-option" data-demo="safe">
           <div>
             <strong>3. Harmless Family Call</strong>
             <span>"Maa, main ghar aa raha hoon. Sabzi aur doodh leke aau kya?"</span>
+            <small class="demo-expect">Stays Green · No spoken interruption</small>
           </div>
           <span class="demo-tag is-green">Safe</span>
         </button>

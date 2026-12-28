@@ -45,7 +45,7 @@ const FALLBACK_KEYWORDS = [
   },
   {
     cue: "Artificial Urgency",
-    terms: ["urgent", "immediately", "right now", "block", "blocked", "suspend", "freeze", "5 minute", "2 minute", "abhi", "turant", "band ho jayega"]
+    terms: ["urgent", "immediately", "right now", "block", "blocked", "suspend", "freeze", "5 minute", "2 minute", "abhi", "turant", "band ho jayega", "stay on video", "illegal", "parcel"]
   },
   {
     cue: "UPI PIN / OTP Ask",
@@ -1121,13 +1121,30 @@ async function runSimulatedLine(scriptKey = "kyc") {
       `${sample.transcript} ${sample.english_translation}`,
       state.language
     );
+    fallbackResult.transcript = sample.transcript;
+    fallbackResult.english_translation = sample.english_translation;
     appendTranscriptItem(sample.transcript, sample.english_translation, `Simulated #${currentChunk}`, { isFallback: true });
     updateRiskUI(fallbackResult);
-  } else if (result && result.transcript) {
-    appendTranscriptItem(result.transcript, result.english_translation || sample.english_translation, `Simulated #${currentChunk}`);
-    updateRiskUI(result);
+  } else if (result && (result.transcript || typeof result.risk_score === "number")) {
+    appendTranscriptItem(
+      result.transcript || sample.transcript,
+      result.english_translation || result.english_transcript || sample.english_translation,
+      `Simulated #${currentChunk}`
+    );
+    updateRiskUI({
+      ...result,
+      transcript: result.transcript || sample.transcript,
+      english_translation: result.english_translation || result.english_transcript || sample.english_translation
+    });
   } else {
-    appendTranscriptItem(sample.transcript, sample.english_translation, `Preview #${currentChunk}`);
+    const fallbackResult = evaluateKeywordFallback(
+      `${sample.transcript} ${sample.english_translation}`,
+      state.language
+    );
+    fallbackResult.transcript = sample.transcript;
+    fallbackResult.english_translation = sample.english_translation;
+    appendTranscriptItem(sample.transcript, sample.english_translation, `Preview #${currentChunk}`, { isFallback: true });
+    updateRiskUI(fallbackResult);
   }
 }
 
@@ -1655,6 +1672,12 @@ function bindEvents() {
       const dialogId = btn.getAttribute("data-close-dialog");
       const dialog = dialogId ? document.getElementById(dialogId) : null;
       if (dialog && dialog.open) dialog.close();
+    });
+  });
+
+  document.querySelectorAll("dialog.app-dialog").forEach((dialog) => {
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog && dialog.open) dialog.close();
     });
   });
 

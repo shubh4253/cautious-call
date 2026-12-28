@@ -34,6 +34,8 @@ const STORAGE_KEYS = {
 const CHUNK_INTERVAL_MS = 5000;
 const COOLDOWN_MS = 15000;
 const API_TIMEOUT_MS = 60000;
+const SCAN_TIMEOUT_MS = 45000;
+const NOTICE_MAX_BYTES = 4 * 1024 * 1024;
 const DEFAULT_WARNING_TEXT = "A calm native-language alert will play automatically if risk crosses 75%.";
 
 const FALLBACK_KEYWORDS = [
@@ -126,6 +128,10 @@ const state = {
   fullReportGenerated: false,
   isGeneratingReport: false,
   selectedNoticeFile: null,
+  noticeThumbUrl: null,
+  isScanningNotice: false,
+  lastNoticeResult: null,
+  scanStepTimerIds: [],
   toastTimerId: null
 };
 
@@ -210,15 +216,34 @@ function cacheElements() {
   els.dropZone = document.getElementById("dropZone");
   els.noticeFileInput = document.getElementById("noticeFileInput");
   els.filePreviewCard = document.getElementById("filePreviewCard");
+  els.fileThumbImg = document.getElementById("fileThumbImg");
+  els.fileThumbIcon = document.getElementById("fileThumbIcon");
   els.selectedFileName = document.getElementById("selectedFileName");
   els.selectedFileSize = document.getElementById("selectedFileSize");
   els.clearFileBtn = document.getElementById("clearFileBtn");
   els.checkNoticeBtn = document.getElementById("checkNoticeBtn");
+  els.verifyResultPanel = document.getElementById("verifyResultPanel");
   els.verifyDefaultState = document.getElementById("verifyDefaultState");
   els.verifyScanningState = document.getElementById("verifyScanningState");
+  els.verifyScanningLabel = document.getElementById("verifyScanningLabel");
+  els.scanStepOcr = document.getElementById("scanStepOcr");
+  els.scanStepScore = document.getElementById("scanStepScore");
+  els.scanStepTranslate = document.getElementById("scanStepTranslate");
   els.verifyResultState = document.getElementById("verifyResultState");
+  els.verifyDocType = document.getElementById("verifyDocType");
+  els.verifyRiskBadge = document.getElementById("verifyRiskBadge");
+  els.verifyRiskScore = document.getElementById("verifyRiskScore");
+  els.verifyRiskProgressBar = document.getElementById("verifyRiskProgressBar");
+  els.verifyRiskMeterFill = document.getElementById("verifyRiskMeterFill");
+  els.verifyRedFlags = document.getElementById("verifyRedFlags");
+  els.verifyVerdictLocal = document.getElementById("verifyVerdictLocal");
   els.verifyVerdictText = document.getElementById("verifyVerdictText");
+  els.verifyRecommendedAction = document.getElementById("verifyRecommendedAction");
   els.verifyExtractedSnippet = document.getElementById("verifyExtractedSnippet");
+  els.verifyMeta = document.getElementById("verifyMeta");
+  els.speakNoticeVerdictBtn = document.getElementById("speakNoticeVerdictBtn");
+  els.copyNoticeEvidenceBtn = document.getElementById("copyNoticeEvidenceBtn");
+  els.resetVerifyBtn = document.getElementById("resetVerifyBtn");
 
   els.toast = document.getElementById("toast");
 }
@@ -1109,27 +1134,82 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function revokeNoticeThumb() {
+  if (state.noticeThumbUrl) {
+    try {
+      URL.revokeObjectURL(state.noticeThumbUrl);
+    } catch (_) { }
+    state.noticeThumbUrl = null;
+  }
+  if (els.fileThumbImg) {
+    els.fileThumbImg.removeAttribute("src");
+    els.fileThumbImg.hidden = true;
+  }
+  if (els.fileThumbIcon) {
+    els.fileThumbIcon.className = "fa-regular fa-file-lines";
+    els.fileThumbIcon.hidden = false;
+  }
+}
+
+function resetVerifyPanel() {
+  state.lastNoticeResult = null;
+  if (els.verifyResultPanel) {
+    els.verifyResultPanel.classList.remove("is-critical", "is-warn", "is-safe");
+  }
+  if (els.verifyScanningState) els.verifyScanningState.hidden = true;
+  if (els.verifyResultState) els.verifyResultState.hidden = true;
+  if (els.verifyDefaultState) els.verifyDefaultState.hidden = false;
+}
+
 function setNoticeFile(file) {
   if (!file) return;
-  const allowed = ["application/pdf", "image/png", "image/jpeg"];
-  if (!allowed.includes(file.type)) {
+  const normalizedType = String(file.type || "").toLowerCase().trim();
+  const allowed = ["application/pdf", "image/png", "image/jpeg", "image/jpg"];
+  const extAllowed = /\.(pdf|png|jpe?g)$/i.test(file.name || "");
+  if (!allowed.includes(normalizedType) && !extAllowed) {
     showToast("Please upload a PNG, JPG, or PDF file.");
     return;
   }
-  if (file.size > 10 * 1024 * 1024) {
-    showToast("File exceeds 10 MB limit.");
+  if (file.size === 0) {
+    showToast("Selected file is empty.");
     return;
   }
+  if (file.size > NOTICE_MAX_BYTES) {
+    showToast("File exceeds the 4 MB limit for Document AI scanning.");
+    return;
+  }
+  revokeNoticeThumb();
   state.selectedNoticeFile = file;
   if (els.selectedFileName) els.selectedFileName.textContent = file.name;
   if (els.selectedFileSize) els.selectedFileSize.textContent = formatBytes(file.size);
+
+  if (normalizedType.startsWith("image/") && els.fileThumbImg && els.fileThumbIcon) {
+    try {
+      state.noticeThumbUrl = URL.createObjectURL(file);
+      els.fileThumbImg.src = state.noticeThumbUrl;
+      els.fileThumbImg.hidden = false;
+      els.fileThumbIcon.hidden = true;
+    } catch (_) {
+      els.fileThumbIcon.className = "fa-regular fa-image";
+      els.fileThumbIcon.hidden = false;
+    }
+  } else if (els.fileThumbIcon) {
+    els.fileThumbIcon.className = normalizedType === "application/pdf"
+      ? "fa-regular fa-file-pdf"
+      : "fa-regular fa-file-lines";
+    els.fileThumbIcon.hidden = false;
+  }
+
   if (els.filePreviewCard) els.filePreviewCard.hidden = false;
+  resetVerifyPanel();
 }
 
 function clearNoticeFile() {
+  revokeNoticeThumb();
   state.selectedNoticeFile = null;
   if (els.noticeFileInput) els.noticeFileInput.value = "";
   if (els.filePreviewCard) els.filePreviewCard.hidden = true;
+  resetVerifyPanel();
 }
 
 async function copyText(text, label) {

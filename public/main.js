@@ -297,6 +297,9 @@ function switchView(viewName) {
     }
   });
 
+  if (viewName !== "verify") {
+    stopNoticeSpeech();
+  }
   closeMobileMenu();
 }
 
@@ -1458,6 +1461,51 @@ function stopVerifyScanning() {
   }
 }
 
+const SAMPLE_NOTICES = {
+  rbi: {
+    job_id: "sample-rbi-kyc",
+    document_type: "Fake RBI KYC Freeze Notice",
+    risk_score: 94,
+    risk_level: "HIGH",
+    red_flags: ["Spoofed RBI Authority", "2-Hour Freeze Threat", "UPI PIN Demand", "WhatsApp Delivery"],
+    verdict_en: "Fake RBI KYC Notice detected. The Reserve Bank of India never freezes individual bank accounts via WhatsApp or asks citizens to verify their UPI PIN.",
+    recommended_action: "Do not click any link or share your UPI PIN or OTP. Report the sender number to 1930 or cybercrime.gov.in.",
+    extracted_text: "RESERVE BANK OF INDIA — URGENT KYC SUSPENSION NOTICE\nRef: RBI/KYC/2026/4409\nYour linked savings account will be frozen within 2 hours due to incomplete KYC. Verify your UPI PIN immediately via the official agent on WhatsApp."
+  },
+  warrant: {
+    job_id: "sample-digital-arrest",
+    document_type: "Fake Digital Arrest Warrant",
+    risk_score: 98,
+    risk_level: "HIGH",
+    red_flags: ["Fake CBI / Police Warrant", "Digital Arrest Coercion", "Security Deposit Demand", "Video Interrogation Threat"],
+    verdict_en: "Fake Digital Arrest Warrant detected. Police, CBI, and Courts never issue arrest warrants over WhatsApp or demand security deposits during video calls.",
+    recommended_action: "Disconnect the call immediately and do not transfer any money. Verify with your local police station and report on 1930.",
+    extracted_text: "CBI CYBER CELL — ARREST WARRANT #8821\nNotice under Money Laundering Act: Stay on WhatsApp video call for mandatory Digital Arrest verification and transfer the refundable security deposit immediately to avoid arrest."
+  }
+};
+
+function runSampleNotice(kind) {
+  if (state.isScanningNotice) return;
+  const template = SAMPLE_NOTICES[kind] || SAMPLE_NOTICES.rbi;
+  unlockAudioPlayback();
+  startVerifyScanning("Running Document AI + 105B sample preview…");
+  clearScanStepTimers();
+  state.scanStepTimerIds.push(
+    setTimeout(() => setScanStepStates("done", "active", null), 380),
+    setTimeout(() => setScanStepStates("done", "done", "active"), 760),
+    setTimeout(() => {
+      stopVerifyScanning();
+      renderNoticeVerdict({
+        ...template,
+        verdict_local: LOCAL_WARNINGS[state.language] || LOCAL_WARNINGS["hi-IN"],
+        language_code: state.language,
+        _sample: true
+      });
+      showToast(`${template.document_type} flagged (${template.risk_score}% risk).`);
+    }, 1150)
+  );
+}
+
 function getNoticeMimeType(file) {
   const raw = String(file?.type || "").toLowerCase().trim();
   if (["application/pdf", "image/png", "image/jpeg", "image/jpg"].includes(raw)) return raw;
@@ -1663,20 +1711,7 @@ function bindEvents() {
   document.querySelectorAll(".sample-notice-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const kind = btn.getAttribute("data-sample");
-      if (els.verifyDefaultState) els.verifyDefaultState.hidden = true;
-      if (els.verifyResultState) els.verifyResultState.hidden = false;
-      if (els.verifyVerdictText) {
-        els.verifyVerdictText.textContent =
-          kind === "warrant"
-            ? "Fake Digital Arrest Warrant detected: Police & CBI never issue arrest warrants or demand video interrogation over WhatsApp."
-            : "Fake RBI KYC Notice detected: RBI never freezes individual bank accounts via WhatsApp or asks for UPI PIN verification.";
-      }
-      if (els.verifyExtractedSnippet) {
-        els.verifyExtractedSnippet.textContent =
-          kind === "warrant"
-            ? "Sample Extract: 'CBI CYBER CELL — ARREST WARRANT #8821. Stay on WhatsApp video call and transfer security deposit immediately.'"
-            : "Sample Extract: 'RESERVE BANK OF INDIA — URGENT KYC SUSPENSION. Verify your UPI PIN within 2 hours to avoid account freeze.'";
-      }
+      runSampleNotice(kind);
     });
   });
 

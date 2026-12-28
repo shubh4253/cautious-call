@@ -328,7 +328,7 @@
               <input type="file" id="noticeFileInput" accept="application/pdf,image/png,image/jpeg,image/jpg" hidden />
               <i class="fa-solid fa-cloud-arrow-up drop-icon" aria-hidden="true"></i>
               <p class="drop-title">Drag &amp; drop image or PDF here</p>
-              <p class="drop-sub">PNG, JPG, or PDF up to 4 MB · Click to browse</p>
+              <p class="drop-sub">PNG, JPG, or PDF up to 3 MB · Click to browse</p>
             </div>
 
             <div id="filePreviewCard" class="file-preview-card" hidden>
@@ -380,6 +380,13 @@
               </div>
             </div>
 
+            <div id="verifyErrorState" class="verify-error-box" role="alert" aria-live="assertive" hidden>
+              <p id="verifyErrorText" class="verify-error-text"></p>
+              <button type="button" id="retryNoticeScanBtn" class="ghost-btn">
+                <i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Retry scan
+              </button>
+            </div>
+
             <div id="verifyResultState" class="verify-state" aria-live="polite" hidden>
               <div class="panel-header">
                 <div>
@@ -403,14 +410,29 @@
               <p id="verifyVerdictText" class="verdict-copy"></p>
               <p id="verifyRecommendedAction" class="recommended-action" hidden></p>
 
-              <div class="extracted-wrap">
-                <span class="extracted-label">Extracted text snippet</span>
+              <details class="extracted-wrap" id="verifyExtractedDetails">
+                <summary class="extracted-label">Extracted text snippet</summary>
                 <div id="verifyExtractedSnippet" class="extracted-box"></div>
+              </details>
+
+              <div id="verifyNoticeReportBox" class="sub-card report-card is-ready" hidden>
+                <div class="sub-card-head">
+                  <span><i class="fa-solid fa-file-shield" aria-hidden="true"></i> 1930 / NCRP Notice Report</span>
+                  <button type="button" id="copyNoticeReportBtn" class="mini-btn" disabled>
+                    <i class="fa-regular fa-copy" aria-hidden="true"></i> Copy Report
+                  </button>
+                </div>
+                <p id="verifyNoticeReportLocal" class="report-local-summary" hidden></p>
+                <div id="verifyNoticeReportText" class="sub-card-body report-pre"></div>
+                <span id="verifyNoticeReportMeta" class="report-meta" hidden></span>
               </div>
 
               <span id="verifyMeta" class="report-meta" hidden></span>
 
               <div class="verdict-actions">
+                <button type="button" id="draftNoticeReportBtn" class="ghost-btn">
+                  <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Draft 1930 Report from Notice
+                </button>
                 <button type="button" id="speakNoticeVerdictBtn" class="ghost-btn">
                   <i class="fa-solid fa-volume-high" aria-hidden="true"></i> Speak Warning Aloud
                 </button>

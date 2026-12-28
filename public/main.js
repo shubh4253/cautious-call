@@ -35,7 +35,7 @@ const CHUNK_INTERVAL_MS = 5000;
 const COOLDOWN_MS = 15000;
 const API_TIMEOUT_MS = 60000;
 const SCAN_TIMEOUT_MS = 45000;
-const NOTICE_MAX_BYTES = 4 * 1024 * 1024;
+const NOTICE_MAX_BYTES = 3 * 1024 * 1024;
 const DEFAULT_WARNING_TEXT = "A calm native-language alert will play automatically if risk crosses 75%.";
 
 const FALLBACK_KEYWORDS = [
@@ -130,7 +130,9 @@ const state = {
   selectedNoticeFile: null,
   noticeThumbUrl: null,
   isScanningNotice: false,
+  isDraftingNoticeReport: false,
   lastNoticeResult: null,
+  lastNoticeReportText: "",
   scanStepTimerIds: [],
   toastTimerId: null
 };
@@ -230,6 +232,9 @@ function cacheElements() {
   els.scanStepScore = document.getElementById("scanStepScore");
   els.scanStepTranslate = document.getElementById("scanStepTranslate");
   els.verifyResultState = document.getElementById("verifyResultState");
+  els.verifyErrorState = document.getElementById("verifyErrorState");
+  els.verifyErrorText = document.getElementById("verifyErrorText");
+  els.retryNoticeScanBtn = document.getElementById("retryNoticeScanBtn");
   els.verifyDocType = document.getElementById("verifyDocType");
   els.verifyRiskBadge = document.getElementById("verifyRiskBadge");
   els.verifyRiskScore = document.getElementById("verifyRiskScore");
@@ -239,7 +244,14 @@ function cacheElements() {
   els.verifyVerdictLocal = document.getElementById("verifyVerdictLocal");
   els.verifyVerdictText = document.getElementById("verifyVerdictText");
   els.verifyRecommendedAction = document.getElementById("verifyRecommendedAction");
+  els.verifyExtractedDetails = document.getElementById("verifyExtractedDetails");
   els.verifyExtractedSnippet = document.getElementById("verifyExtractedSnippet");
+  els.verifyNoticeReportBox = document.getElementById("verifyNoticeReportBox");
+  els.verifyNoticeReportLocal = document.getElementById("verifyNoticeReportLocal");
+  els.verifyNoticeReportText = document.getElementById("verifyNoticeReportText");
+  els.verifyNoticeReportMeta = document.getElementById("verifyNoticeReportMeta");
+  els.copyNoticeReportBtn = document.getElementById("copyNoticeReportBtn");
+  els.draftNoticeReportBtn = document.getElementById("draftNoticeReportBtn");
   els.verifyMeta = document.getElementById("verifyMeta");
   els.speakNoticeVerdictBtn = document.getElementById("speakNoticeVerdictBtn");
   els.copyNoticeEvidenceBtn = document.getElementById("copyNoticeEvidenceBtn");
@@ -1186,11 +1198,14 @@ function stopNoticeSpeech() {
 function resetVerifyPanel() {
   stopNoticeSpeech();
   state.lastNoticeResult = null;
+  state.lastNoticeReportText = "";
   if (els.verifyResultPanel) {
     els.verifyResultPanel.classList.remove("is-critical", "is-warn", "is-safe");
   }
   if (els.verifyScanningState) els.verifyScanningState.hidden = true;
   if (els.verifyResultState) els.verifyResultState.hidden = true;
+  if (els.verifyErrorState) els.verifyErrorState.hidden = true;
+  if (els.verifyErrorText) els.verifyErrorText.textContent = "";
   if (els.verifyDefaultState) els.verifyDefaultState.hidden = false;
   if (els.verifyRedFlags) els.verifyRedFlags.innerHTML = "";
   if (els.verifyVerdictLocal) {
@@ -1201,6 +1216,22 @@ function resetVerifyPanel() {
     els.verifyRecommendedAction.hidden = true;
     els.verifyRecommendedAction.textContent = "";
   }
+  if (els.verifyExtractedDetails) {
+    els.verifyExtractedDetails.open = false;
+  }
+  if (els.verifyNoticeReportBox) {
+    els.verifyNoticeReportBox.hidden = true;
+  }
+  if (els.verifyNoticeReportLocal) {
+    els.verifyNoticeReportLocal.hidden = true;
+    els.verifyNoticeReportLocal.textContent = "";
+  }
+  if (els.verifyNoticeReportText) els.verifyNoticeReportText.textContent = "";
+  if (els.verifyNoticeReportMeta) {
+    els.verifyNoticeReportMeta.hidden = true;
+    els.verifyNoticeReportMeta.textContent = "";
+  }
+  if (els.copyNoticeReportBtn) els.copyNoticeReportBtn.disabled = true;
   if (els.verifyMeta) {
     els.verifyMeta.hidden = true;
     els.verifyMeta.textContent = "";
@@ -1394,7 +1425,7 @@ function setNoticeFile(file) {
     return;
   }
   if (file.size > NOTICE_MAX_BYTES) {
-    showToast("File exceeds the 4 MB limit for Document AI scanning.");
+    showToast("File exceeds the 3 MB limit for Document AI scanning.");
     return;
   }
   revokeNoticeThumb();
@@ -1455,6 +1486,7 @@ function startVerifyScanning(labelText = "Scanning document with Sarvam Document
   }
   if (els.verifyDefaultState) els.verifyDefaultState.hidden = true;
   if (els.verifyResultState) els.verifyResultState.hidden = true;
+  if (els.verifyErrorState) els.verifyErrorState.hidden = true;
   if (els.verifyScanningState) els.verifyScanningState.hidden = false;
   if (els.verifyScanningLabel) els.verifyScanningLabel.textContent = labelText;
   if (els.checkNoticeBtn) {
@@ -1567,13 +1599,87 @@ async function scanNoticeWithApi(file) {
   } catch (err) {
     stopVerifyScanning();
     resetVerifyPanel();
-    if (err && err.name === "AbortError") {
-      showToast("Document AI scan timed out — try a smaller screenshot or try a sample notice.");
-    } else {
-      showToast(`Notice scan failed: ${err?.message || "Unable to reach /api/scan-notice."}`);
-    }
+    const msg = err && err.name === "AbortError"
+      ? "Document AI scan timed out — try a smaller screenshot or retry."
+      : `Notice scan failed: ${err?.message || "Unable to reach /api/scan-notice."}`;
+    if (els.verifyDefaultState) els.verifyDefaultState.hidden = true;
+    if (els.verifyErrorState) els.verifyErrorState.hidden = false;
+    if (els.verifyErrorText) els.verifyErrorText.textContent = msg;
+    showToast(msg);
   } finally {
     clearTimeout(timeoutId);
+  }
+}
+
+async function draftNoticeReport1930() {
+  const data = state.lastNoticeResult;
+  if (!data || state.isDraftingNoticeReport) return;
+
+  const extractedText = typeof data.extracted_text === "string" ? data.extracted_text.trim() : "";
+  if (!extractedText) {
+    showToast("No extracted notice text available to draft a 1930 report.");
+    return;
+  }
+
+  state.isDraftingNoticeReport = true;
+  if (els.draftNoticeReportBtn) {
+    els.draftNoticeReportBtn.disabled = true;
+    els.draftNoticeReportBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Drafting report…';
+  }
+
+  try {
+    const flags = Array.isArray(data.red_flags)
+      ? data.red_flags
+      : Array.isArray(data.cues)
+        ? data.cues
+        : [];
+    const response = await fetch("/api/generate-report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        transcript: extractedText,
+        english_transcript: extractedText,
+        cues: flags,
+        risk_score: Math.max(0, Math.min(100, Number(data.risk_score) || 0)),
+        language_code: data.language_code || state.language,
+        caller_number: "WhatsApp Notice",
+        caller_claim: data.document_type || "Suspicious Notice"
+      })
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData?.error || `Report API returned ${response.status}`);
+    }
+    const report = await response.json();
+    if (els.verifyNoticeReportBox) els.verifyNoticeReportBox.hidden = false;
+    if (report.summary_local && els.verifyNoticeReportLocal) {
+      els.verifyNoticeReportLocal.hidden = false;
+      els.verifyNoticeReportLocal.textContent = report.summary_local;
+    }
+    if (report.report_text_en && els.verifyNoticeReportText) {
+      state.lastNoticeReportText = report.report_text_en;
+      state.lastReport1930 = report.report_text_en;
+      els.verifyNoticeReportText.textContent = report.report_text_en;
+      if (els.copyNoticeReportBtn) els.copyNoticeReportBtn.disabled = false;
+      if (els.copyHelpReportBtn) els.copyHelpReportBtn.disabled = false;
+    }
+    if ((report.incident_category || report.generated_at_ist) && els.verifyNoticeReportMeta) {
+      els.verifyNoticeReportMeta.hidden = false;
+      const parts = [];
+      if (report.incident_category) parts.push(report.incident_category);
+      parts.push("Sarvam 105B + Mayura");
+      if (report.generated_at_ist) parts.push(`${report.generated_at_ist} IST`);
+      els.verifyNoticeReportMeta.textContent = parts.join(" · ");
+    }
+    showToast("1930 report drafted from notice.");
+  } catch (err) {
+    showToast(`Could not draft 1930 report: ${err?.message || "Please retry."}`);
+  } finally {
+    state.isDraftingNoticeReport = false;
+    if (els.draftNoticeReportBtn) {
+      els.draftNoticeReportBtn.disabled = false;
+      els.draftNoticeReportBtn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Draft 1930 Report from Notice';
+    }
   }
 }
 
@@ -1737,6 +1843,26 @@ function bindEvents() {
       runSampleNotice(kind);
     });
   });
+
+  if (els.retryNoticeScanBtn) {
+    els.retryNoticeScanBtn.addEventListener("click", () => {
+      if (state.selectedNoticeFile) {
+        scanNoticeWithApi(state.selectedNoticeFile);
+      } else {
+        resetVerifyPanel();
+      }
+    });
+  }
+
+  if (els.draftNoticeReportBtn) {
+    els.draftNoticeReportBtn.addEventListener("click", draftNoticeReport1930);
+  }
+
+  if (els.copyNoticeReportBtn) {
+    els.copyNoticeReportBtn.addEventListener("click", () => {
+      copyText(state.lastNoticeReportText || state.lastReport1930, "1930 notice report");
+    });
+  }
 
   if (els.speakNoticeVerdictBtn) {
     els.speakNoticeVerdictBtn.addEventListener("click", speakNoticeVerdict);

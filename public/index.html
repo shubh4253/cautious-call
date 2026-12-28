@@ -318,21 +318,24 @@
           <div class="glass-panel verify-upload-panel">
             <div class="panel-header">
               <h2><i class="fa-solid fa-file-circle-question" aria-hidden="true"></i> Verify WhatsApp Notice</h2>
-              <span class="chip-tag">Document AI + Prism</span>
+              <span class="chip-tag">Document AI + 105B</span>
             </div>
             <p class="panel-desc">
               Received a police warrant, RBI KYC freeze notice, or courier fine on WhatsApp? Upload the screenshot or PDF to inspect it safely.
             </p>
 
             <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload suspicious notice image or PDF">
-              <input type="file" id="noticeFileInput" accept="application/pdf,image/png,image/jpeg" hidden />
+              <input type="file" id="noticeFileInput" accept="application/pdf,image/png,image/jpeg,image/jpg" hidden />
               <i class="fa-solid fa-cloud-arrow-up drop-icon" aria-hidden="true"></i>
-              <p class="drop-title">Drag & drop image or PDF here</p>
-              <p class="drop-sub">PNG, JPG, or PDF up to 10 MB · Click to browse</p>
+              <p class="drop-title">Drag &amp; drop image or PDF here</p>
+              <p class="drop-sub">PNG, JPG, or PDF up to 3 MB · Click to browse</p>
             </div>
 
             <div id="filePreviewCard" class="file-preview-card" hidden>
-              <i class="fa-regular fa-file-lines" aria-hidden="true"></i>
+              <div id="fileThumbWrap" class="file-thumb-wrap" aria-hidden="true">
+                <img id="fileThumbImg" class="file-thumb-img" alt="" hidden />
+                <i id="fileThumbIcon" class="fa-regular fa-file-lines"></i>
+              </div>
               <div class="file-meta">
                 <strong id="selectedFileName">notice.png</strong>
                 <span id="selectedFileSize">0 KB</span>
@@ -354,7 +357,7 @@
             </button>
           </div>
 
-          <div class="glass-panel verify-result-panel">
+          <div class="glass-panel verify-result-panel" id="verifyResultPanel">
             <div id="verifyDefaultState" class="verify-state">
               <h3>Common Scam Red Flags Checked</h3>
               <ul class="redflag-list">
@@ -365,24 +368,79 @@
               </ul>
             </div>
 
-            <div id="verifyScanningState" class="verify-state" hidden>
+            <div id="verifyScanningState" class="verify-state" aria-live="polite" hidden>
               <div class="shimmer-block"></div>
-              <p class="scanning-label">Scanning document with Sarvam Document AI & Prism…</p>
+              <div class="shimmer-line is-wide"></div>
+              <div class="shimmer-line is-mid"></div>
+              <p class="scanning-label" id="verifyScanningLabel">Scanning document with Sarvam Document AI &amp; 105B…</p>
+              <div class="scan-steps" aria-hidden="true">
+                <span class="scan-step is-active" id="scanStepOcr">1. Extracting text</span>
+                <span class="scan-step" id="scanStepScore">2. Scoring red flags</span>
+                <span class="scan-step" id="scanStepTranslate">3. Translating verdict</span>
+              </div>
             </div>
 
-            <div id="verifyResultState" class="verify-state" hidden>
+            <div id="verifyErrorState" class="verify-error-box" role="alert" aria-live="assertive" hidden>
+              <p id="verifyErrorText" class="verify-error-text"></p>
+              <button type="button" id="retryNoticeScanBtn" class="ghost-btn">
+                <i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Retry scan
+              </button>
+            </div>
+
+            <div id="verifyResultState" class="verify-state" aria-live="polite" hidden>
               <div class="panel-header">
-                <h3>Document AI + Prism Verdict</h3>
-                <span class="risk-level-badge is-critical" id="verifyRiskBadge">CRITICAL</span>
+                <div>
+                  <h3>Document AI + 105B Verdict</h3>
+                  <span class="doc-type-chip" id="verifyDocType">Suspicious Notice</span>
+                </div>
+                <span class="risk-level-badge is-critical" id="verifyRiskBadge">HIGH</span>
               </div>
+
+              <div class="risk-meter-row">
+                <div class="risk-score-num" id="verifyRiskScore">0%</div>
+                <div class="risk-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="verifyRiskProgressBar">
+                  <span class="risk-threshold" style="left: 70%;" aria-hidden="true" title="70% high-risk threshold"></span>
+                  <div class="risk-bar-fill" id="verifyRiskMeterFill" style="width: 0%;"></div>
+                </div>
+              </div>
+
+              <div class="cue-chips" id="verifyRedFlags"></div>
+
+              <p id="verifyVerdictLocal" class="report-local-summary" hidden></p>
               <p id="verifyVerdictText" class="verdict-copy"></p>
-              <div id="verifyExtractedSnippet" class="extracted-box"></div>
+              <p id="verifyRecommendedAction" class="recommended-action" hidden></p>
+
+              <details class="extracted-wrap" id="verifyExtractedDetails">
+                <summary class="extracted-label">Extracted text snippet</summary>
+                <div id="verifyExtractedSnippet" class="extracted-box"></div>
+              </details>
+
+              <div id="verifyNoticeReportBox" class="sub-card report-card is-ready" hidden>
+                <div class="sub-card-head">
+                  <span><i class="fa-solid fa-file-shield" aria-hidden="true"></i> 1930 / NCRP Notice Report</span>
+                  <button type="button" id="copyNoticeReportBtn" class="mini-btn" disabled>
+                    <i class="fa-regular fa-copy" aria-hidden="true"></i> Copy Report
+                  </button>
+                </div>
+                <p id="verifyNoticeReportLocal" class="report-local-summary" hidden></p>
+                <div id="verifyNoticeReportText" class="sub-card-body report-pre"></div>
+                <span id="verifyNoticeReportMeta" class="report-meta" hidden></span>
+              </div>
+
+              <span id="verifyMeta" class="report-meta" hidden></span>
+
               <div class="verdict-actions">
+                <button type="button" id="draftNoticeReportBtn" class="ghost-btn">
+                  <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Draft 1930 Report from Notice
+                </button>
                 <button type="button" id="speakNoticeVerdictBtn" class="ghost-btn">
                   <i class="fa-solid fa-volume-high" aria-hidden="true"></i> Speak Warning Aloud
                 </button>
                 <button type="button" id="copyNoticeEvidenceBtn" class="ghost-btn">
                   <i class="fa-regular fa-copy" aria-hidden="true"></i> Copy 1930 Evidence
+                </button>
+                <button type="button" id="resetVerifyBtn" class="mini-btn">
+                  <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Scan another
                 </button>
               </div>
             </div>
@@ -562,27 +620,30 @@
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
       </div>
-      <p class="dialog-sub">Test the live Shield session UI immediately with realistic call scripts.</p>
+      <p class="dialog-sub">Test the live Shield session UI immediately with realistic call scripts (scams flip Red, safe calls stay Green).</p>
 
       <div class="demo-list">
         <button type="button" class="demo-option" data-demo="kyc">
           <div>
             <strong>1. Fake Bank KYC Scam</strong>
             <span>"Sir, aapka Bank KYC block ho gaya hai. 5 minute mein UPI PIN daaliye."</span>
+            <small class="demo-expect">Triggers Red Alert · Bulbul warning · 1930 brief</small>
           </div>
-          <span class="demo-tag is-red">Scam</span>
+          <span class="demo-tag is-red">Critical</span>
         </button>
         <button type="button" class="demo-option" data-demo="arrest">
           <div>
             <strong>2. Digital Arrest Threat</strong>
             <span>"This is CBI Cyber Cell. A parcel with illegal items is in your Aadhaar name. Stay on video."</span>
+            <small class="demo-expect">Triggers Red Alert · Authority + Urgency cues</small>
           </div>
-          <span class="demo-tag is-red">Scam</span>
+          <span class="demo-tag is-red">Critical</span>
         </button>
         <button type="button" class="demo-option" data-demo="safe">
           <div>
             <strong>3. Harmless Family Call</strong>
             <span>"Maa, main ghar aa raha hoon. Sabzi aur doodh leke aau kya?"</span>
+            <small class="demo-expect">Stays Green · No spoken interruption</small>
           </div>
           <span class="demo-tag is-green">Safe</span>
         </button>

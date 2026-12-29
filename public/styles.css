@@ -48,6 +48,7 @@ button,
 input,
 select {
   font-family: inherit;
+  touch-action: manipulation;
 }
 
 [hidden] {
@@ -2019,6 +2020,51 @@ select {
   .stats-footer {
     padding-top: 0;
   }
+}
+
+.transcript-text,
+.transcript-translation,
+.verdict-copy,
+.report-local-summary,
+.recommended-action,
+.report-pre,
+.extracted-box {
+  overflow-wrap: anywhere;
+}
+
+.session-view,
+.interior-shell,
+.transcript-list,
+.report-pre,
+.extracted-box {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
+}
+
+.session-view::-webkit-scrollbar,
+.interior-shell::-webkit-scrollbar,
+.transcript-list::-webkit-scrollbar,
+.report-pre::-webkit-scrollbar,
+.extracted-box::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.session-view::-webkit-scrollbar-thumb,
+.interior-shell::-webkit-scrollbar-thumb,
+.transcript-list::-webkit-scrollbar-thumb,
+.report-pre::-webkit-scrollbar-thumb,
+.extracted-box::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+}
+
+.session-view::-webkit-scrollbar-track,
+.interior-shell::-webkit-scrollbar-track,
+.transcript-list::-webkit-scrollbar-track,
+.report-pre::-webkit-scrollbar-track,
+.extracted-box::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

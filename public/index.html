@@ -53,6 +53,7 @@
       <label class="lang-pill" aria-label="Select warning language">
         <i class="fa-solid fa-globe" aria-hidden="true"></i>
         <select id="headerLangSelect" class="lang-select" data-lang-sync aria-label="Header language selector">
+          <option value="en-IN" selected>English (en-IN)</option>
           <option value="hi-IN">Hindi (हिन्दी)</option>
           <option value="mr-IN">Marathi (मराठी)</option>
           <option value="ta-IN">Tamil (தமிழ்)</option>
@@ -87,6 +88,7 @@
             Warning Language
           </label>
           <select id="mobileLangSelect" class="mobile-lang-select" data-lang-sync>
+            <option value="en-IN" selected>English (en-IN)</option>
             <option value="hi-IN">Hindi (हिन्दी)</option>
             <option value="mr-IN">Marathi (मराठी)</option>
             <option value="ta-IN">Tamil (தமிழ்)</option>
@@ -130,6 +132,7 @@
             <label class="hero-lang-wrap" aria-label="Choose spoken warning language">
               <span class="hero-lang-prefix" data-i18n="lang_label">Language</span>
               <select id="heroLangSelect" class="hero-lang-select" data-lang-sync>
+                <option value="en-IN" selected>English (en-IN)</option>
                 <option value="hi-IN">Hindi (हिन्दी)</option>
                 <option value="mr-IN">Marathi (मराठी)</option>
                 <option value="ta-IN">Tamil (தமிழ்)</option>
@@ -584,6 +587,25 @@
         <span>Contact Name</span>
         <input type="text" id="familyNameInput" placeholder="e.g., Rohan (Son)" maxlength="40" autocomplete="off" />
       </label>
+
+      <div class="field-group">
+        <div class="field-label-row">
+          <label for="familyChatIdInput">Telegram Chat ID</label>
+          <span id="telegramVerifyBadge" class="verify-badge">Not verified</span>
+        </div>
+        <input type="text" id="familyChatIdInput" inputmode="numeric" placeholder="e.g., 123456789 (or auto-fill via bot)" maxlength="24" autocomplete="off" />
+        <div class="telegram-actions">
+          <button type="button" id="verifyTelegramBtn" class="ghost-btn">
+            <i class="fa-brands fa-telegram" aria-hidden="true"></i> Open Telegram Bot &amp; Verify
+          </button>
+          <button type="button" id="testTelegramBtn" class="mini-btn">
+            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send Test Ping
+          </button>
+        </div>
+        <p id="telegramVerifyStatus" class="field-hint">
+          Telegram bots cannot message raw phone numbers. Tap <strong>Open Telegram Bot &amp; Verify</strong> and press <strong>Start</strong> once to link automatically, or paste a numeric Chat ID.
+        </p>
+      </div>
 
       <label class="field-group">
         <span>Preferred Alert Language (Mayura)</span>

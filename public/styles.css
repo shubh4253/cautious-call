@@ -1787,6 +1787,50 @@ html:not([lang="en"]) .hero-title {
   color: #ffffff;
 }
 
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.verify-badge {
+  font-size: 0.69rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.verify-badge.is-pending {
+  background: rgba(233, 187, 115, 0.18);
+  color: var(--amber);
+  border-color: rgba(233, 187, 115, 0.45);
+}
+
+.verify-badge.is-verified {
+  background: rgba(139, 214, 173, 0.2);
+  color: var(--success);
+  border-color: rgba(139, 214, 173, 0.5);
+}
+
+.telegram-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.field-hint {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.42;
+  color: var(--muted);
+}
+
 .toggle-row {
   display: flex;
   align-items: center;

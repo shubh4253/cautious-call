@@ -1,6 +1,7 @@
 "use strict";
 
 const LANGUAGES = {
+  "en-IN": "English (en-IN)",
   "hi-IN": "Hindi (hi-IN)",
   "mr-IN": "Marathi (mr-IN)",
   "ta-IN": "Tamil (ta-IN)",
@@ -14,6 +15,7 @@ const LANGUAGES = {
 };
 
 const LOCAL_WARNINGS = {
+  "en-IN": "Stop! This looks like a scam call. Do not share any OTP or UPI PIN. Hang up now.",
   "hi-IN": "सावधान! यह एक संदिग्ध स्कैम कॉल है। कृपया अपना OTP या UPI PIN बिल्कुल साझा न करें।",
   "mr-IN": "सावधान! हा संशयास्पद स्कॅम कॉल आहे. कृपया तुमचा OTP किंवा UPI PIN कोणाशीही शेअर करू नका.",
   "ta-IN": "எச்சரிக்கை! இது சந்தேகத்திற்கிடமான மோசடி அழைப்பு. உங்கள் OTP அல்லது UPI PIN-ஐ பகிர வேண்டாம்.",
@@ -27,6 +29,19 @@ const LOCAL_WARNINGS = {
 };
 
 const UI_TRANSLATIONS = {
+  "en-IN": {
+    nav_shield: "Shield",
+    nav_verify: "Verify Notice",
+    nav_how: "How It Works",
+    nav_help: "Help",
+    hero_line1: "A Calm Voice",
+    hero_line2: "Against Scam Calls",
+    hero_sub: "Put a suspicious call on speakerphone. Sarvam AI listens in real time and speaks up in your mother tongue before you share an OTP or UPI PIN.",
+    lang_label: "Language",
+    activate_btn: "Activate Call Shield",
+    back_home: "Back to home",
+    call_1930: "Call 1930 Now"
+  },
   "hi-IN": {
     nav_shield: "शील्ड",
     nav_verify: "नोटिस जांचें",
@@ -215,7 +230,7 @@ function evaluateKeywordFallback(text, languageCode = state.language) {
 
   const warningText =
     riskLevel === "CRITICAL"
-      ? LOCAL_WARNINGS[languageCode] || LOCAL_WARNINGS["hi-IN"]
+      ? LOCAL_WARNINGS[languageCode] || LOCAL_WARNINGS["en-IN"]
       : riskLevel === "WARNING"
         ? "Caution: Suspicious pressure keywords detected. Verify independently before sharing anything."
         : null;
@@ -236,12 +251,17 @@ function evaluateKeywordFallback(text, languageCode = state.language) {
 
 const state = {
   activeView: "shield",
-  language: "hi-IN",
+  language: "en-IN",
   familyConfig: {
     name: "",
+    chatId: "",
+    verified: false,
     language: "en-IN",
     enabled: true
   },
+  telegramPollTimerId: null,
+  telegramPollAttempts: 0,
+  telegramVerifyCode: "",
   sessionActive: false,
   mediaStream: null,
   activeRecorder: null,
@@ -342,6 +362,11 @@ function cacheElements() {
   els.familyModal = document.getElementById("familyModal");
   els.familyForm = document.getElementById("familyForm");
   els.familyNameInput = document.getElementById("familyNameInput");
+  els.familyChatIdInput = document.getElementById("familyChatIdInput");
+  els.telegramVerifyBadge = document.getElementById("telegramVerifyBadge");
+  els.verifyTelegramBtn = document.getElementById("verifyTelegramBtn");
+  els.testTelegramBtn = document.getElementById("testTelegramBtn");
+  els.telegramVerifyStatus = document.getElementById("telegramVerifyStatus");
   els.familyLangInput = document.getElementById("familyLangInput");
   els.familyEnabledInput = document.getElementById("familyEnabledInput");
 
@@ -404,8 +429,8 @@ function showToast(message, durationMs = 3400) {
 }
 
 function applyUiTranslations(code) {
-  const dict = UI_TRANSLATIONS[code] || UI_TRANSLATIONS["hi-IN"];
-  document.documentElement.setAttribute("lang", code.split("-")[0] || "hi");
+  const dict = UI_TRANSLATIONS[code] || UI_TRANSLATIONS["en-IN"];
+  document.documentElement.setAttribute("lang", code.split("-")[0] || "en");
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     const key = el.getAttribute("data-i18n");
     if (key && dict[key]) {
@@ -415,7 +440,7 @@ function applyUiTranslations(code) {
 }
 
 function syncLanguage(code, { notify = false } = {}) {
-  const nextCode = LANGUAGES[code] ? code : "hi-IN";
+  const nextCode = LANGUAGES[code] ? code : "en-IN";
   const changed = state.language !== nextCode;
   state.language = nextCode;
   writeStorage(STORAGE_KEYS.language, nextCode);
@@ -1104,6 +1129,8 @@ function recordNextAudioWindow() {
           mime_type: cleanMimeType,
           language_code: state.language,
           family_language_code: state.familyConfig.language || "en-IN",
+          family_chat_id: state.familyConfig.chatId || undefined,
+          family_alerts_enabled: state.familyConfig.enabled !== false,
           cooldown_active: isCooldownActive()
         });
         if (result && state.sessionActive) {
@@ -1247,13 +1274,20 @@ const DEMO_SCRIPTS = {
   }
 };
 
+function persistFamilyConfig() {
+  writeStorage(STORAGE_KEYS.family, JSON.stringify(state.familyConfig));
+}
+
 function loadFamilyConfig() {
   try {
     const raw = readStorage(STORAGE_KEYS.family);
     if (raw) {
       const parsed = JSON.parse(raw);
+      const chatId = String(parsed.chatId || "").trim();
       state.familyConfig = {
         name: parsed.name || "",
+        chatId,
+        verified: Boolean(parsed.verified && chatId),
         language: parsed.language || "en-IN",
         enabled: parsed.enabled !== false
       };
@@ -1269,7 +1303,192 @@ function renderFamilyStatus() {
     return;
   }
   const who = state.familyConfig.name ? `${state.familyConfig.name} · ` : "";
-  els.familyStatusText.textContent = `Trusted family Telegram alert: ${who}Ready`;
+  const verifiedText = state.familyConfig.chatId && state.familyConfig.verified
+    ? "Verified"
+    : state.familyConfig.chatId
+      ? "Linked"
+      : "Ready";
+  els.familyStatusText.textContent = `Trusted family Telegram alert: ${who}${verifiedText}`;
+}
+
+function setTelegramBadge(mode, text) {
+  if (!els.telegramVerifyBadge) return;
+  els.telegramVerifyBadge.classList.remove("is-pending", "is-verified");
+  if (mode === "pending" || mode === "verified") {
+    els.telegramVerifyBadge.classList.add(`is-${mode}`);
+  }
+  els.telegramVerifyBadge.textContent = text;
+}
+
+function updateTelegramVerifyUI(statusText) {
+  const hasId = Boolean((els.familyChatIdInput?.value || state.familyConfig.chatId || "").trim());
+  const isVerified = Boolean(
+    hasId &&
+    state.familyConfig.verified &&
+    (els.familyChatIdInput?.value || "").trim() === state.familyConfig.chatId
+  );
+  if (isVerified) {
+    setTelegramBadge("verified", "Verified ✓");
+  } else if (hasId) {
+    setTelegramBadge("", "Unverified");
+  } else {
+    setTelegramBadge("", "Not verified");
+  }
+  if (statusText && els.telegramVerifyStatus) {
+    els.telegramVerifyStatus.textContent = statusText;
+  }
+}
+
+function stopTelegramVerificationPolling() {
+  clearInterval(state.telegramPollTimerId);
+  state.telegramPollTimerId = null;
+  state.telegramPollAttempts = 0;
+  if (els.verifyTelegramBtn) {
+    els.verifyTelegramBtn.disabled = false;
+    els.verifyTelegramBtn.innerHTML = '<i class="fa-brands fa-telegram" aria-hidden="true"></i> Open Telegram Bot &amp; Verify';
+  }
+}
+
+async function checkTelegramVerificationOnce() {
+  if (!state.telegramVerifyCode) return false;
+  try {
+    const res = await fetch("/api/verify-telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "check",
+        code: state.telegramVerifyCode,
+        contact_name: (els.familyNameInput?.value || state.familyConfig.name || "").trim()
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      stopTelegramVerificationPolling();
+      setTelegramBadge("", "Error");
+      if (els.telegramVerifyStatus) {
+        els.telegramVerifyStatus.textContent = data.error || "Could not verify with Telegram bot.";
+      }
+      return false;
+    }
+    if (data.verified && data.chat_id) {
+      stopTelegramVerificationPolling();
+      state.familyConfig.chatId = String(data.chat_id);
+      state.familyConfig.verified = true;
+      if (!state.familyConfig.name && data.first_name) {
+        state.familyConfig.name = data.first_name;
+        if (els.familyNameInput && !els.familyNameInput.value.trim()) {
+          els.familyNameInput.value = data.first_name;
+        }
+      }
+      if (els.familyChatIdInput) els.familyChatIdInput.value = String(data.chat_id);
+      persistFamilyConfig();
+      renderFamilyStatus();
+      updateTelegramVerifyUI(
+        `Verified! Linked to Chat ID ${data.chat_id}${data.first_name ? ` (${data.first_name})` : ""} and sent a confirmation message in Telegram.`
+      );
+      showToast("Telegram bot verified & saved!");
+      return true;
+    }
+    return false;
+  } catch (err) {
+    stopTelegramVerificationPolling();
+    if (els.telegramVerifyStatus) {
+      els.telegramVerifyStatus.textContent = "Network error while checking Telegram verification. Please try again.";
+    }
+    return false;
+  }
+}
+
+async function startTelegramVerification() {
+  stopTelegramVerificationPolling();
+  const code = `cc_${Math.random().toString(36).slice(2, 10)}`;
+  state.telegramVerifyCode = code;
+
+  if (els.verifyTelegramBtn) {
+    els.verifyTelegramBtn.disabled = true;
+    els.verifyTelegramBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Opening Telegram…';
+  }
+  setTelegramBadge("pending", "Connecting…");
+
+  try {
+    const infoRes = await fetch("/api/verify-telegram");
+    const info = await infoRes.json().catch(() => ({}));
+    if (!infoRes.ok || !info.ok || !info.bot_url) {
+      throw new Error(info.error || "Could not load Telegram bot link.");
+    }
+
+    const deepLink = `${info.bot_url}?start=${encodeURIComponent(code)}`;
+    window.open(deepLink, "_blank", "noopener,noreferrer");
+
+    setTelegramBadge("pending", "Waiting for Start…");
+    if (els.verifyTelegramBtn) {
+      els.verifyTelegramBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Waiting for Telegram Start…';
+    }
+    if (els.telegramVerifyStatus) {
+      els.telegramVerifyStatus.textContent = `Telegram opened (@${info.bot_username}). Tap START in Telegram — this page will detect and save your Chat ID automatically.`;
+    }
+
+    state.telegramPollAttempts = 0;
+    state.telegramPollTimerId = setInterval(async () => {
+      state.telegramPollAttempts += 1;
+      const done = await checkTelegramVerificationOnce();
+      if (!done && state.telegramPollAttempts >= 24) {
+        stopTelegramVerificationPolling();
+        setTelegramBadge("pending", "Timed out");
+        if (els.telegramVerifyStatus) {
+          els.telegramVerifyStatus.textContent = "Did not detect Start yet. Tap Open Telegram Bot & Verify again, or paste your numeric Chat ID and hit Send Test Ping.";
+        }
+      }
+    }, 2500);
+  } catch (err) {
+    stopTelegramVerificationPolling();
+    setTelegramBadge("", "Not verified");
+    const msg = err?.message || "Could not open Telegram verifier.";
+    if (els.telegramVerifyStatus) els.telegramVerifyStatus.textContent = msg;
+    showToast(msg);
+  }
+}
+
+async function sendTelegramTestPing() {
+  const manualId = (els.familyChatIdInput?.value || "").trim();
+  if (els.testTelegramBtn) {
+    els.testTelegramBtn.disabled = true;
+    els.testTelegramBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Sending…';
+  }
+  try {
+    const res = await fetch("/api/verify-telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "test",
+        chat_id: manualId || undefined,
+        contact_name: (els.familyNameInput?.value || state.familyConfig.name || "").trim()
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      setTelegramBadge("", "Unverified");
+      if (els.telegramVerifyStatus) {
+        els.telegramVerifyStatus.textContent = data.error || "Test ping failed. Open the bot in Telegram and tap Start first.";
+      }
+      showToast(data.error || "Telegram test ping failed.");
+      return;
+    }
+    state.familyConfig.chatId = String(data.chat_id || manualId);
+    state.familyConfig.verified = true;
+    if (els.familyChatIdInput && data.chat_id) els.familyChatIdInput.value = String(data.chat_id);
+    persistFamilyConfig();
+    renderFamilyStatus();
+    updateTelegramVerifyUI(`Verified! Test ping delivered to Chat ID ${state.familyConfig.chatId}.`);
+    showToast("Test alert sent to Telegram!");
+  } catch (_) {
+    showToast("Network error while sending Telegram test ping.");
+  } finally {
+    if (els.testTelegramBtn) {
+      els.testTelegramBtn.disabled = false;
+      els.testTelegramBtn.innerHTML = '<i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send Test Ping';
+    }
+  }
 }
 
 async function runSimulatedLine(scriptKey = "kyc") {
@@ -1292,6 +1511,8 @@ async function runSimulatedLine(scriptKey = "kyc") {
     demo_script_text: sample.transcript,
     language_code: state.language,
     family_language_code: state.familyConfig.language || "en-IN",
+    family_chat_id: state.familyConfig.chatId || undefined,
+    family_alerts_enabled: state.familyConfig.enabled !== false,
     cooldown_active: isCooldownActive()
   });
 
@@ -1713,7 +1934,7 @@ function runSampleNotice(kind) {
       stopVerifyScanning();
       renderNoticeVerdict({
         ...template,
-        verdict_local: LOCAL_WARNINGS[state.language] || LOCAL_WARNINGS["hi-IN"],
+        verdict_local: LOCAL_WARNINGS[state.language] || LOCAL_WARNINGS["en-IN"],
         language_code: state.language,
         _sample: true
       });
@@ -1908,10 +2129,25 @@ function bindEvents() {
   const openFamilyModal = () => {
     if (!els.familyModal) return;
     if (els.familyNameInput) els.familyNameInput.value = state.familyConfig.name;
+    if (els.familyChatIdInput) els.familyChatIdInput.value = state.familyConfig.chatId || "";
     if (els.familyLangInput) els.familyLangInput.value = state.familyConfig.language;
     if (els.familyEnabledInput) els.familyEnabledInput.checked = state.familyConfig.enabled;
+    updateTelegramVerifyUI();
     els.familyModal.showModal();
   };
+
+  if (els.familyModal) {
+    els.familyModal.addEventListener("close", stopTelegramVerificationPolling);
+  }
+  if (els.familyChatIdInput) {
+    els.familyChatIdInput.addEventListener("input", () => updateTelegramVerifyUI());
+  }
+  if (els.verifyTelegramBtn) {
+    els.verifyTelegramBtn.addEventListener("click", startTelegramVerification);
+  }
+  if (els.testTelegramBtn) {
+    els.testTelegramBtn.addEventListener("click", sendTelegramTestPing);
+  }
 
   if (els.openFamilyModalBtn) {
     els.openFamilyModalBtn.addEventListener("click", openFamilyModal);
@@ -1925,12 +2161,20 @@ function bindEvents() {
 
   if (els.familyForm) {
     els.familyForm.addEventListener("submit", () => {
+      const nextChatId = (els.familyChatIdInput?.value || "").trim();
+      const keptVerified = Boolean(
+        nextChatId &&
+        state.familyConfig.verified &&
+        nextChatId === state.familyConfig.chatId
+      );
       state.familyConfig = {
         name: (els.familyNameInput?.value || "").trim(),
+        chatId: nextChatId,
+        verified: keptVerified,
         language: els.familyLangInput?.value || "en-IN",
         enabled: Boolean(els.familyEnabledInput?.checked)
       };
-      writeStorage(STORAGE_KEYS.family, JSON.stringify(state.familyConfig));
+      persistFamilyConfig();
       renderFamilyStatus();
       showToast("Trusted family contact saved.");
     });
@@ -2066,6 +2310,7 @@ function bindEvents() {
 
   window.addEventListener("pagehide", () => {
     stopNoticeSpeech();
+    stopTelegramVerificationPolling();
     clearScanStepTimers();
     revokeNoticeThumb();
     if (state.sessionActive) {
@@ -2083,7 +2328,7 @@ function bindEvents() {
 function init() {
   cacheElements();
   initBackgroundVideo();
-  const savedLang = readStorage(STORAGE_KEYS.language) || "hi-IN";
+  const savedLang = readStorage(STORAGE_KEYS.language) || "en-IN";
   syncLanguage(savedLang);
   loadFamilyConfig();
   bindEvents();

@@ -196,7 +196,10 @@ export default async function handler(req, res) {
   const {
     audio_base64,
     mime_type = 'audio/webm',
-    language_code = 'hi-IN',
+    language_code = 'en-IN',
+    family_language_code,
+    family_chat_id,
+    family_alerts_enabled = true,
     cooldown_active = false,
     text_override,
   } = req.body || {};
@@ -233,17 +236,26 @@ export default async function handler(req, res) {
     let report_1930 = null;
 
     if (risk_level === 'HIGH' && cooldown_active !== true) {
+      const normalizedFamilyChatId =
+        typeof family_chat_id === 'string' && /^-?\d{5,20}$/.test(family_chat_id.trim())
+          ? family_chat_id.trim()
+          : undefined;
+      const shouldSendFamilyAlert = family_alerts_enabled !== false;
+
       const [audioResult, alertResult] = await Promise.all([
         generateWarningAudio({
           languageCode: language_code,
           apiKey,
         }),
-        sendFamilyTelegramAlert({
-          riskScore: risk_score,
-          cues,
-          englishTranscript: english_transcript,
-          languageCode: language_code,
-        }),
+        shouldSendFamilyAlert
+          ? sendFamilyTelegramAlert({
+              riskScore: risk_score,
+              cues,
+              englishTranscript: english_transcript,
+              languageCode: family_language_code || language_code,
+              familyChatId: normalizedFamilyChatId,
+            })
+          : Promise.resolve(false),
       ]);
 
       warning_audio_base64 = audioResult;

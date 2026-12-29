@@ -44,10 +44,10 @@
       </button>
 
       <nav class="nav-pill" aria-label="Primary Navigation">
-        <button type="button" class="nav-link is-active" data-nav="shield" aria-current="page">Shield</button>
-        <button type="button" class="nav-link" data-nav="verify">Verify Notice</button>
-        <button type="button" class="nav-link" data-nav="how">How It Works</button>
-        <button type="button" class="nav-link" data-nav="help">Help</button>
+        <button type="button" class="nav-link is-active" data-nav="shield" data-i18n="nav_shield" aria-current="page">Shield</button>
+        <button type="button" class="nav-link" data-nav="verify" data-i18n="nav_verify">Verify Notice</button>
+        <button type="button" class="nav-link" data-nav="how" data-i18n="nav_how">How It Works</button>
+        <button type="button" class="nav-link" data-nav="help" data-i18n="nav_help">Help</button>
       </nav>
 
       <label class="lang-pill" aria-label="Select warning language">
@@ -76,10 +76,10 @@
     <div id="mobileOverlay" class="mobile-overlay" hidden>
       <div class="mobile-menu" role="dialog" aria-modal="true" aria-label="Mobile Navigation">
         <nav class="mobile-links">
-          <button type="button" class="mobile-nav-link is-active" data-nav="shield">Shield</button>
-          <button type="button" class="mobile-nav-link" data-nav="verify">Verify Notice</button>
-          <button type="button" class="mobile-nav-link" data-nav="how">How It Works</button>
-          <button type="button" class="mobile-nav-link" data-nav="help">Help</button>
+          <button type="button" class="mobile-nav-link is-active" data-nav="shield" data-i18n="nav_shield">Shield</button>
+          <button type="button" class="mobile-nav-link" data-nav="verify" data-i18n="nav_verify">Verify Notice</button>
+          <button type="button" class="mobile-nav-link" data-nav="how" data-i18n="nav_how">How It Works</button>
+          <button type="button" class="mobile-nav-link" data-nav="help" data-i18n="nav_help">Help</button>
         </nav>
         <div class="mobile-lang-box">
           <label for="mobileLangSelect" class="mobile-lang-label">
@@ -118,17 +118,17 @@
           </div>
 
           <h1 class="hero-title">
-            <span>A Calm Voice</span>
-            <span>Against Scam Calls</span>
+            <span data-i18n="hero_line1">A Calm Voice</span>
+            <span data-i18n="hero_line2">Against Scam Calls</span>
           </h1>
 
-          <p class="hero-sub">
+          <p class="hero-sub" data-i18n="hero_sub">
             Put a suspicious call on speakerphone. Sarvam AI listens in real time and speaks up in your mother tongue before you share an OTP or UPI PIN.
           </p>
 
           <div class="hero-cta-row">
             <label class="hero-lang-wrap" aria-label="Choose spoken warning language">
-              <span class="hero-lang-prefix">Language</span>
+              <span class="hero-lang-prefix" data-i18n="lang_label">Language</span>
               <select id="heroLangSelect" class="hero-lang-select" data-lang-sync>
                 <option value="hi-IN">Hindi (हिन्दी)</option>
                 <option value="mr-IN">Marathi (मराठी)</option>
@@ -145,7 +145,7 @@
 
             <button type="button" id="activateShieldBtn" class="cta-primary">
               <i class="fa-solid fa-microphone-lines" aria-hidden="true"></i>
-              Activate Call Shield
+              <span data-i18n="activate_btn">Activate Call Shield</span>
             </button>
           </div>
 
@@ -175,7 +175,7 @@
             </div>
             <button type="button" id="backHomeBtn" class="back-home-btn">
               <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-              Back to home
+              <span data-i18n="back_home">Back to home</span>
             </button>
           </div>
 
@@ -522,7 +522,7 @@
             </p>
             <div class="helpline-actions">
               <a href="tel:1930" class="cta-primary">
-                <i class="fa-solid fa-phone" aria-hidden="true"></i> Call 1930 Now
+                <i class="fa-solid fa-phone" aria-hidden="true"></i> <span data-i18n="call_1930">Call 1930 Now</span>
               </a>
               <a href="https://cybercrime.gov.in" target="_blank" rel="noopener noreferrer" class="ghost-btn">
                 cybercrime.gov.in <span aria-hidden="true">↗</span>

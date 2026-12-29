@@ -419,6 +419,14 @@ select {
   align-items: center;
 }
 
+html:not([lang="en"]) .hero-title {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: clamp(2.05rem, 5.2vw, 3.9rem);
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+}
+
 .hero-sub {
   margin: 0;
   max-width: 590px;
@@ -673,21 +681,25 @@ select {
 }
 
 @keyframes orbPulse {
+
   0%,
   100% {
     transform: scale(1);
   }
+
   50% {
     transform: scale(1.06);
   }
 }
 
 @keyframes orbCriticalPulse {
+
   0%,
   100% {
     transform: scale(1);
     box-shadow: 0 0 20px rgba(255, 59, 70, 0.55), 0 0 0 0 rgba(255, 59, 70, 0.48);
   }
+
   50% {
     transform: scale(1.08);
     box-shadow: 0 0 34px rgba(255, 59, 70, 0.8), 0 0 0 10px rgba(255, 59, 70, 0);
@@ -695,10 +707,12 @@ select {
 }
 
 @keyframes pulseRing {
+
   0%,
   100% {
     opacity: 1;
   }
+
   50% {
     opacity: 0.35;
   }
@@ -845,6 +859,7 @@ select {
     opacity: 0;
     transform: translateY(-6px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -1442,6 +1457,7 @@ select {
   0% {
     background-position: 200% 0;
   }
+
   100% {
     background-position: -200% 0;
   }
@@ -1874,10 +1890,7 @@ select {
 @media (max-width: 720px) {
   .app-shell {
     padding:
-      max(12px, env(safe-area-inset-top, 12px))
-      max(16px, env(safe-area-inset-right, 16px))
-      max(12px, env(safe-area-inset-bottom, 12px))
-      max(16px, env(safe-area-inset-left, 16px));
+      max(12px, env(safe-area-inset-top, 12px)) max(16px, env(safe-area-inset-right, 16px)) max(12px, env(safe-area-inset-bottom, 12px)) max(16px, env(safe-area-inset-left, 16px));
   }
 
   .session-view,

@@ -26,6 +26,139 @@ const LOCAL_WARNINGS = {
   "od-IN": "ସତର୍କ ରୁହନ୍ତୁ! ଏହା ଏକ ସନ୍ଦେହଜନକ ସ୍କାମ କଲ୍। ଦୟାକରି ଆପଣଙ୍କର OTP କିମ୍ବା UPI PIN ଦିଅନ୍ତୁ ନାହିଁ।"
 };
 
+const UI_TRANSLATIONS = {
+  "hi-IN": {
+    nav_shield: "शील्ड",
+    nav_verify: "नोटिस जांचें",
+    nav_how: "कैसे काम करे",
+    nav_help: "मदद",
+    hero_line1: "एक शांत आवाज़",
+    hero_line2: "स्कैम कॉल के खिलाफ",
+    hero_sub: "संदिग्ध कॉल को स्पीकरफोन पर रखें। OTP या UPI PIN देने से पहले Sarvam AI आपकी भाषा में तुरंत चेतावनी देता है।",
+    lang_label: "भाषा",
+    activate_btn: "कॉल शील्ड चालू करें",
+    back_home: "होम पर लौटें",
+    call_1930: "अभी 1930 पर कॉल करें"
+  },
+  "mr-IN": {
+    nav_shield: "शील्ड",
+    nav_verify: "नोटीस तपासा",
+    nav_how: "कसे चालते",
+    nav_help: "मदत",
+    hero_line1: "एक शांत आवाज",
+    hero_line2: "स्कॅम कॉल विरुद्ध",
+    hero_sub: "संशयास्पद कॉल स्पीकरफोनवर ठेवा. OTP किंवा UPI PIN देण्यापूर्वी Sarvam AI तुमच्या भाषेत लगेच सावध करतो.",
+    lang_label: "भाषा",
+    activate_btn: "कॉल शील्ड सुरू करा",
+    back_home: "होमवर परत जा",
+    call_1930: "आता 1930 वर कॉल करा"
+  },
+  "ta-IN": {
+    nav_shield: "கவசம்",
+    nav_verify: "நோட்டீஸ் சரிபார்",
+    nav_how: "எப்படி செயல்படும்",
+    nav_help: "உதவி",
+    hero_line1: "ஒரு அமைதியான குரல்",
+    hero_line2: "மோசடி அழைப்புகளுக்கு எதிராக",
+    hero_sub: "சந்தேக அழைப்பை ஸ்பீக்கரில் போடுங்கள். OTP அல்லது UPI PIN பகிரும் முன் உங்கள் மொழியில் எச்சரிக்கை கிடைக்கும்.",
+    lang_label: "மொழி",
+    activate_btn: "கால் ஷீல்ட் தொடங்கு",
+    back_home: "முகப்புக்குத் திரும்பு",
+    call_1930: "இப்போது 1930 அழைக்க"
+  },
+  "te-IN": {
+    nav_shield: "షీల్డ్",
+    nav_verify: "నోటీస్ తనిఖీ",
+    nav_how: "ఎలా పనిచేస్తుంది",
+    nav_help: "సహాయం",
+    hero_line1: "ఒక ప్రశాంత స్వరం",
+    hero_line2: "స్కామ్ కాల్స్‌కు వ్యతిరేకంగా",
+    hero_sub: "అనుమానాస్పద కాల్‌ను స్పీకర్‌లో పెట్టండి. OTP లేదా UPI PIN చెప్పే ముందే మీ భాషలో హెచ్చరిక వస్తుంది.",
+    lang_label: "భాష",
+    activate_btn: "కాల్ షీల్డ్ ఆన్ చేయండి",
+    back_home: "హోమ్‌కు తిరిగి వెళ్ళండి",
+    call_1930: "ఇప్పుడే 1930 కి కాల్ చేయండి"
+  },
+  "kn-IN": {
+    nav_shield: "ಶೀಲ್ಡ್",
+    nav_verify: "ನೋಟಿಸ್ ಪರಿಶೀಲಿಸಿ",
+    nav_how: "ಹೇಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ",
+    nav_help: "ಸಹಾಯ",
+    hero_line1: "ಒಂದು ಶಾಂತ ಧ್ವನಿ",
+    hero_line2: "ಸ್ಕ್ಯಾಮ್ ಕರೆಗಳ ವಿರುದ್ಧ",
+    hero_sub: "ಅನುಮಾನಾಸ್ಪದ ಕರೆಯನ್ನು ಸ್ಪೀಕರ್‌ನಲ್ಲಿ ಇಡಿ. OTP ಅಥವಾ UPI PIN ನೀಡುವ ಮುನ್ನ ನಿಮ್ಮ ಭಾಷೆಯಲ್ಲಿ ಎಚ್ಚರಿಕೆ ನೀಡುತ್ತದೆ.",
+    lang_label: "ಭಾಷೆ",
+    activate_btn: "ಕಾಲ್ ಶೀಲ್ಡ್ ಆನ್ ಮಾಡಿ",
+    back_home: "ಮುಖಪುಟಕ್ಕೆ ಹಿಂತಿರುಗಿ",
+    call_1930: "ಈಗಲೇ 1930 ಗೆ ಕರೆ ಮಾಡಿ"
+  },
+  "ml-IN": {
+    nav_shield: "ഷീൽഡ്",
+    nav_verify: "നോട്ടീസ് പരിശോധിക്കുക",
+    nav_how: "എങ്ങനെ പ്രവർത്തിക്കുന്നു",
+    nav_help: "സഹായം",
+    hero_line1: "ശാന്തമായ ഒരു ശബ്ദം",
+    hero_line2: "തട്ടിപ്പ് കോളുകൾക്കെതിരെ",
+    hero_sub: "സംശയാസ്പദമായ കോൾ സ്പീക്കറിൽ ഇടുക. OTP അല്ലെങ്കിൽ UPI PIN നൽകുന്നതിന് മുൻപ് നിങ്ങളുടെ ഭാഷയിൽ മുന്നറിയിപ്പ് ലഭിക്കും.",
+    lang_label: "ഭാഷ",
+    activate_btn: "കോൾ ഷീൽഡ് ഓൺ ചെയ്യുക",
+    back_home: "ഹോമിലേക്ക് മടങ്ങുക",
+    call_1930: "ഇപ്പോൾ 1930 വിളിക്കുക"
+  },
+  "bn-IN": {
+    nav_shield: "শিল্ড",
+    nav_verify: "নোটিশ যাচাই",
+    nav_how: "কিভাবে কাজ করে",
+    nav_help: "সাহায্য",
+    hero_line1: "একটি শান্ত কণ্ঠস্বর",
+    hero_line2: "স্ক্যাম কলের বিরুদ্ধে",
+    hero_sub: "সন্দেহজনক কল স্পিকারফোনে রাখুন। OTP বা UPI PIN দেওয়ার আগেই আপনার ভাষায় সতর্কবার্তা পাবেন।",
+    lang_label: "ভাষা",
+    activate_btn: "কল শিল্ড চালু করুন",
+    back_home: "হোমে ফিরে যান",
+    call_1930: "এখনই 1930 কল করুন"
+  },
+  "gu-IN": {
+    nav_shield: "શીલ્ડ",
+    nav_verify: "નોટિસ તપાસો",
+    nav_how: "કેવી રીતે કામ કરે છે",
+    nav_help: "મદદ",
+    hero_line1: "એક શાંત અવાજ",
+    hero_line2: "સ્કેમ કૉલ્સ સામે",
+    hero_sub: "શંકાસ્પદ કૉલ સ્પીકરફોન પર રાખો. OTP અથવા UPI PIN આપતા પહેલા તમારી ભાષામાં ચેતવણી મળશે.",
+    lang_label: "ભાષા",
+    activate_btn: "કૉલ શીલ્ડ ચાલુ કરો",
+    back_home: "હોમ પર પાછા જાઓ",
+    call_1930: "હમણાં 1930 પર કૉલ કરો"
+  },
+  "pa-IN": {
+    nav_shield: "ਸ਼ੀਲਡ",
+    nav_verify: "ਨੋਟਿਸ ਜਾਂਚੋ",
+    nav_how: "ਕਿਵੇਂ ਕੰਮ ਕਰਦਾ ਹੈ",
+    nav_help: "ਮਦਦ",
+    hero_line1: "ਇੱਕ ਸ਼ਾਂਤ ਆਵਾਜ਼",
+    hero_line2: "ਸਕੈਮ ਕਾਲਾਂ ਦੇ ਖਿਲਾਫ਼",
+    hero_sub: "ਸ਼ੱਕੀ ਕਾਲ ਸਪੀਕਰਫੋਨ 'ਤੇ ਰੱਖੋ। OTP ਜਾਂ UPI PIN ਦੇਣ ਤੋਂ ਪਹਿਲਾਂ ਤੁਹਾਡੀ ਭਾਸ਼ਾ ਵਿੱਚ ਚੇਤਾਵਨੀ ਮਿਲੇਗੀ।",
+    lang_label: "ਭਾਸ਼ਾ",
+    activate_btn: "ਕਾਲ ਸ਼ੀਲਡ ਚਾਲੂ ਕਰੋ",
+    back_home: "ਹੋਮ 'ਤੇ ਵਾਪਸ ਜਾਓ",
+    call_1930: "ਹੁਣੇ 1930 'ਤੇ ਕਾਲ ਕਰੋ"
+  },
+  "od-IN": {
+    nav_shield: "ଶିଲ୍ଡ",
+    nav_verify: "ନୋଟିସ୍ ଯାଞ୍ଚ",
+    nav_how: "କିପରି କାମ କରେ",
+    nav_help: "ସହାୟତା",
+    hero_line1: "ଏକ ଶାନ୍ତ ସ୍ୱର",
+    hero_line2: "ସ୍କାମ କଲ୍ ବିରୁଦ୍ଧରେ",
+    hero_sub: "ସନ୍ଦେହଜନକ କଲ୍ ସ୍ପିକରଫୋନ୍‌ରେ ରଖନ୍ତୁ। OTP କିମ୍ବା UPI PIN ଦେବା ପୂର୍ବରୁ ଆପଣଙ୍କ ଭାଷାରେ ସତର୍କତା ମିଳିବ।",
+    lang_label: "ଭାଷା",
+    activate_btn: "କଲ୍ ଶିଲ୍ଡ ଚାଲୁ କରନ୍ତୁ",
+    back_home: "ହୋମ୍‌କୁ ଫେରନ୍ତୁ",
+    call_1930: "ଏବେ 1930 କଲ୍ କରନ୍ତୁ"
+  }
+};
+
 const STORAGE_KEYS = {
   language: "cautiousCall.language",
   family: "cautiousCall.familyConfig"
@@ -270,6 +403,17 @@ function showToast(message, durationMs = 3400) {
   }, durationMs);
 }
 
+function applyUiTranslations(code) {
+  const dict = UI_TRANSLATIONS[code] || UI_TRANSLATIONS["hi-IN"];
+  document.documentElement.setAttribute("lang", code.split("-")[0] || "hi");
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    if (key && dict[key]) {
+      el.textContent = dict[key];
+    }
+  });
+}
+
 function syncLanguage(code, { notify = false } = {}) {
   const nextCode = LANGUAGES[code] ? code : "hi-IN";
   const changed = state.language !== nextCode;
@@ -278,6 +422,7 @@ function syncLanguage(code, { notify = false } = {}) {
   els.langSelects.forEach((select) => {
     select.value = nextCode;
   });
+  applyUiTranslations(nextCode);
   if (els.sessionLangName) {
     els.sessionLangName.textContent = LANGUAGES[nextCode];
   }
@@ -1002,6 +1147,23 @@ function recordNextAudioWindow() {
   }, CHUNK_INTERVAL_MS);
 }
 
+function getMicErrorMessage(err) {
+  const name = err?.name || "";
+  if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+    return "Microphone permission was blocked. Tap the lock/site icon in your browser bar, allow Microphone, then try again.";
+  }
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+    return "No microphone was found on this device. You can still use 1-Click Demo Scenarios to test Call Shield.";
+  }
+  if (name === "NotReadableError" || name === "TrackStartError") {
+    return "Your microphone is busy in another app. Close other voice recorders and tap Activate Call Shield again.";
+  }
+  if (name === "SecurityError") {
+    return "Microphone access requires a secure HTTPS page. Open the live Vercel link and try again.";
+  }
+  return "Could not access the microphone. Allow mic permission in browser settings or try 1-Click Demo Scenarios.";
+}
+
 async function startShieldSession({ skipMic = false } = {}) {
   switchView("shield");
   pauseBackgroundVideo();
@@ -1009,14 +1171,19 @@ async function startShieldSession({ skipMic = false } = {}) {
 
   if (!skipMic) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showToast("Microphone access is not supported in this browser.");
+      showToast("This browser does not support live microphone listening. Try Chrome or Safari, or use Demo Scenarios.", 5200);
+      resumeBackgroundVideo();
+      return;
+    }
+    if (typeof MediaRecorder === "undefined") {
+      showToast("Live audio recording is not supported in this browser. Try Chrome or Safari, or use Demo Scenarios.", 5200);
       resumeBackgroundVideo();
       return;
     }
     try {
       state.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
-      showToast("Please allow microphone access so Call Shield can listen on speakerphone.");
+      showToast(getMicErrorMessage(err), 5600);
       resumeBackgroundVideo();
       return;
     }
@@ -1889,6 +2056,25 @@ function bindEvents() {
   if (els.copyReportBtn) {
     els.copyReportBtn.addEventListener("click", () => copyText(state.lastReport1930, "1930 incident brief"));
   }
+  window.addEventListener("offline", () => {
+    showToast("You are offline. Live AI checks need internet — if pressured, hang up and call 1930.", 5200);
+  });
+
+  window.addEventListener("online", () => {
+    showToast("Back online. Live scam protection is ready.");
+  });
+
+  window.addEventListener("pagehide", () => {
+    stopNoticeSpeech();
+    clearScanStepTimers();
+    revokeNoticeThumb();
+    if (state.sessionActive) {
+      stopShieldSession();
+    } else {
+      stopWarningAudio();
+    }
+  });
+
   if (els.copyHelpReportBtn) {
     els.copyHelpReportBtn.addEventListener("click", () => copyText(state.lastReport1930, "1930 incident brief"));
   }

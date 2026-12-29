@@ -1911,6 +1911,25 @@ function bindEvents() {
   if (els.copyReportBtn) {
     els.copyReportBtn.addEventListener("click", () => copyText(state.lastReport1930, "1930 incident brief"));
   }
+  window.addEventListener("offline", () => {
+    showToast("You are offline. Live AI checks need internet — if pressured, hang up and call 1930.", 5200);
+  });
+
+  window.addEventListener("online", () => {
+    showToast("Back online. Live scam protection is ready.");
+  });
+
+  window.addEventListener("pagehide", () => {
+    stopNoticeSpeech();
+    clearScanStepTimers();
+    revokeNoticeThumb();
+    if (state.sessionActive) {
+      stopShieldSession();
+    } else {
+      stopWarningAudio();
+    }
+  });
+
   if (els.copyHelpReportBtn) {
     els.copyHelpReportBtn.addEventListener("click", () => copyText(state.lastReport1930, "1930 incident brief"));
   }

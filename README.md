@@ -2,7 +2,7 @@
 
 Real-time vernacular scam-call detection, calm mother-tongue voice warnings, instant family Telegram alerts, 1930/NCRP complaint drafting, and fake WhatsApp notice scanning — powered by 6 Sarvam AI products.
 
-- **Team:** **Team Error 404** — **Shubham Ingole** & **Spandhan Kothalkar**
+- **Team:** **Team Error 404** — **Shubham Ingole** & **Spandan Kothalkar**
 - **Hackathon / Track:** **Sarvam Year-End Hackathon — Open Initiative**
 - **Live App:** https://cautious-call.vercel.app/
 - **GitHub Repo:** https://github.com/shubh4253/cautious-call
@@ -134,4 +134,4 @@ Live Scam-Call Shield is an **AI-assisted warning and drafting prototype** — i
 
 - **Team Error 404**
   - **Shubham Ingole** — Backend, Sarvam AI pipeline & Telegram integration
-  - **Spandhan Kothalkar** — Frontend UI, 10-language UX & mobile polish
+  - **Spandan Kothalkar** — Frontend UI, 10-language UX & mobile polish

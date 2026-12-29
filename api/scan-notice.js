@@ -11,7 +11,7 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/jpg',
 ]);
 
-const MAX_FILE_BYTES = 4 * 1024 * 1024;
+const MAX_FILE_BYTES = 3 * 1024 * 1024;
 const POLL_INTERVAL_MS = 1200;
 const POLL_TIMEOUT_MS = 25000;
 

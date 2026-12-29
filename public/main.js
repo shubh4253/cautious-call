@@ -1002,6 +1002,23 @@ function recordNextAudioWindow() {
   }, CHUNK_INTERVAL_MS);
 }
 
+function getMicErrorMessage(err) {
+  const name = err?.name || "";
+  if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+    return "Microphone permission was blocked. Tap the lock/site icon in your browser bar, allow Microphone, then try again.";
+  }
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+    return "No microphone was found on this device. You can still use 1-Click Demo Scenarios to test Call Shield.";
+  }
+  if (name === "NotReadableError" || name === "TrackStartError") {
+    return "Your microphone is busy in another app. Close other voice recorders and tap Activate Call Shield again.";
+  }
+  if (name === "SecurityError") {
+    return "Microphone access requires a secure HTTPS page. Open the live Vercel link and try again.";
+  }
+  return "Could not access the microphone. Allow mic permission in browser settings or try 1-Click Demo Scenarios.";
+}
+
 async function startShieldSession({ skipMic = false } = {}) {
   switchView("shield");
   pauseBackgroundVideo();
@@ -1009,14 +1026,19 @@ async function startShieldSession({ skipMic = false } = {}) {
 
   if (!skipMic) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showToast("Microphone access is not supported in this browser.");
+      showToast("This browser does not support live microphone listening. Try Chrome or Safari, or use Demo Scenarios.", 5200);
+      resumeBackgroundVideo();
+      return;
+    }
+    if (typeof MediaRecorder === "undefined") {
+      showToast("Live audio recording is not supported in this browser. Try Chrome or Safari, or use Demo Scenarios.", 5200);
       resumeBackgroundVideo();
       return;
     }
     try {
       state.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
-      showToast("Please allow microphone access so Call Shield can listen on speakerphone.");
+      showToast(getMicErrorMessage(err), 5600);
       resumeBackgroundVideo();
       return;
     }
